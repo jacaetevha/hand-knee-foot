@@ -12,6 +12,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[component]
 pub fn Settings() -> Element {
     let mut app = use_app();
+    let mut failed_switches = use_signal(|| 0u32);
     let themes = use_hook(move || match app.store().list_themes() {
         Ok(themes) => themes,
         Err(e) => {
@@ -21,6 +22,9 @@ pub fn Settings() -> Element {
     });
     let folder = app.store().root().to_path_buf();
     let active = app.active_theme.read().clone();
+    // A failed switch leaves `active` as it was, so nothing in the menu would
+    // re-render; a new key remounts it showing the theme that is still on.
+    let menu = failed_switches();
 
     rsx! {
         main { class: "page",
@@ -29,14 +33,18 @@ pub fn Settings() -> Element {
             section { class: "card",
                 h2 { "Theme" }
                 div { class: "row",
-                    select {
-                        "aria-label": "Theme",
-                        // Bound to the theme in use, so a failed switch
-                        // shows the theme that is still on.
-                        value: "{active}",
-                        onchange: move |e| { app.switch_theme(&e.value()); },
-                        for theme in themes {
-                            option { value: "{theme.slug}", selected: theme.slug == active, "{theme.name}" }
+                    for menu in std::iter::once(menu) {
+                        select {
+                            key: "{menu}",
+                            "aria-label": "Theme",
+                            onchange: move |e| {
+                                if !app.switch_theme(&e.value()) {
+                                    *failed_switches.write() += 1;
+                                }
+                            },
+                            for theme in themes.iter() {
+                                option { value: "{theme.slug}", selected: theme.slug == active, "{theme.name}" }
+                            }
                         }
                     }
                     button {

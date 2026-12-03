@@ -33,6 +33,7 @@ pub struct AppState {
     next_toast: Signal<u64>,
     /// Some notices are worth saying once per run, not on every visit to Home.
     pub warned_newer_games: Signal<bool>,
+    pub warned_newer_presets: Signal<bool>,
 }
 
 impl AppState {
@@ -88,6 +89,7 @@ impl AppState {
             toasts: Signal::new(Vec::new()),
             next_toast: Signal::new(0),
             warned_newer_games: Signal::new(false),
+            warned_newer_presets: Signal::new(false),
         };
         for message in messages {
             state.error(message);

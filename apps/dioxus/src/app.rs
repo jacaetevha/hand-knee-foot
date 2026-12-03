@@ -28,6 +28,15 @@ pub fn Shell() -> Element {
         use_route::<Route>(),
         Route::ScoreRound { .. } | Route::RuleEditor { .. }
     );
+    let brand = rsx! {
+        span { class: "suits",
+            span { class: "suit-black", "♠" }
+            span { class: "suit-red", "♥" }
+            span { class: "suit-black", "♣" }
+            span { class: "suit-red", "♦" }
+        }
+        "Hand, Knee & Foot"
+    };
     // Theme CSS goes in as the text of a <style> element (never parsed as
     // HTML), so `</style` in a theme couldn't escape it even if it got past
     // the core's check (spec §7).
@@ -37,14 +46,10 @@ pub fn Shell() -> Element {
         style { id: "active-theme", {app.theme_css.read().clone()} }
         div { class: "app",
             header { class: "topbar",
-                Link { class: "brand", to: Route::Home {},
-                    span { class: "suits",
-                        span { class: "suit-black", "♠" }
-                        span { class: "suit-red", "♥" }
-                        span { class: "suit-black", "♣" }
-                        span { class: "suit-red", "♦" }
-                    }
-                    "Hand, Knee & Foot"
+                if editing {
+                    span { class: "brand", {brand.clone()} }
+                } else {
+                    Link { class: "brand", to: Route::Home {}, {brand} }
                 }
                 div { class: "spacer" }
                 if !editing {
@@ -120,6 +125,10 @@ mod tests {
         let game = saved_game(&store, hand_and_foot());
         let html = render_route(&store, &format!("/game/{}/round/0", game.id));
         assert!(!html.contains(r#"href="/history""#), "{html}");
+        assert!(
+            !html.contains(r#"href="/""#),
+            "the brand isn't a link: {html}"
+        );
         let html = render_route(&store, &format!("/game/{}", game.id));
         assert!(html.contains(r#"href="/history""#), "{html}");
     }

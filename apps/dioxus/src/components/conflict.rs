@@ -21,13 +21,13 @@ pub fn ConflictDialog(
     let (title, body, theirs, mine) = match kind {
         ConflictKind::Changed => (
             "Changed somewhere else",
-            "This game was saved from another window or app since you opened it.",
+            "This was saved from another window or app since you opened it.",
             "Reload theirs",
             "Overwrite with mine",
         ),
         ConflictKind::Deleted => (
             "Deleted somewhere else",
-            "This game was deleted from another window or app.",
+            "This was deleted from another window or app.",
             "Discard",
             "Keep it",
         ),

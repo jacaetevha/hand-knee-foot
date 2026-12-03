@@ -364,7 +364,9 @@ soft gold glow on the leader).
   "absent" if there was no file). The UI keeps the revision next to its copy and passes it back
   when saving. If the file's current content differs, the save returns `StoreError::Conflict`
   (offer Reload or Overwrite); if the file was deleted, `StoreError::Deleted` (offer keep or
-  discard). Reloading replaces both the copy and its revision. Settings are last-write-wins.
+  discard). Reloading replaces both the copy and its revision. This covers the roster, games and
+  custom presets (`load_preset`, `save_preset(rules, expected)`, `save_preset_overwrite`; a new
+  preset is saved with `Revision::absent()`). Settings are last-write-wins.
 - **Corrupt files:** a file whose version is supported but that fails to parse (including invalid
   UTF-8) is moved to `quarantine/` (with a timestamp prefix) and reported to the UI, which shows a
   toast. Listings return `{ items, quarantined, newer }`, skip files that vanish mid-scan, and the
@@ -395,11 +397,18 @@ conflict dialog. Tauri commands map errors to a serializable `{ kind, message, d
 
 Done in phase 2b: `RuleSet::validate_all()` with `RulesError::field()` → `RulesField`; the
 structured `BookError` with `field()` → `BookField` (`Face` or `Wilds`); stable team keys in
-New Game; roster and theme changes go through `AppState` (`change_roster`, `switch_theme`).
+New Game; roster and theme changes go through `AppState` (`change_roster`, `switch_theme`);
+the rule editor keeps the preset's revision and uses the conflict dialog.
 
 Still open:
 
 - `Game::new` could apply `default_team_name` to blank team names so both apps agree.
+- **Tauri error mapping:** `BookLine::Invalid { error }` serializes as the bare code
+  (`{"code": "too_many_wilds", "max": 3}`; tagged `code` because `NoBookOfKind` has a `kind`
+  field), and `RulesError` isn't `Serialize`. Commands must send each with its `Display` text,
+  e.g. `{ field, message }` for rules problems, so the frontend doesn't re-implement the English.
+- **Dioxus:** while scoring a round or editing rules the nav and brand links are hidden (their
+  Cancel asks first). New Game's team draft can still be left by a nav link without asking.
 - **Dioxus:** game screens load their game once per mount (`use_game`). No route in phase 2
   goes from one game or round to another on the same screen; anything that does (e.g.
   next/previous round) must key the screen by `id`/`index` or reload on change.

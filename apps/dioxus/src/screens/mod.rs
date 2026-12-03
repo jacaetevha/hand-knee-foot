@@ -64,6 +64,13 @@ pub fn list_presets(app: &mut AppState) -> Vec<RuleSet> {
                     "A rule set was unreadable and was set aside as {file}."
                 ));
             }
+            if !listing.newer.is_empty() && !*app.warned_newer_presets.peek() {
+                app.warned_newer_presets.set(true);
+                app.error(format!(
+                    "{} rule set(s) are from a newer version of the app and are hidden.",
+                    listing.newer.len()
+                ));
+            }
             listing.items
         }
         Err(e) => {

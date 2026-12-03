@@ -54,13 +54,16 @@ pub fn PointsInput(value: u32, label: String, on_change: EventHandler<u32>) -> E
 }
 
 /// A whole number that may be negative (bonuses, red 3s caught). Blank or
-/// junk reads as 0; out-of-range values stop at the `i32` limits.
+/// junk reads as 0; anything after a decimal point is dropped; out-of-range
+/// values stop at the `i32` limits. "−" (U+2212, from autocorrect or a
+/// paste) counts as a minus sign.
 pub fn parse_signed(text: &str) -> i32 {
-    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let whole = text.split('.').next().unwrap_or_default();
+    let digits: String = whole.chars().filter(char::is_ascii_digit).collect();
     let magnitude = digits
         .parse::<i64>()
         .unwrap_or(if digits.is_empty() { 0 } else { i64::MAX });
-    let value = if text.trim_start().starts_with('-') {
+    let value = if text.trim_start().starts_with(['-', '\u{2212}']) {
         -magnitude
     } else {
         magnitude
@@ -113,6 +116,8 @@ mod tests {
         assert_eq!(parse_signed("-"), 0);
         assert_eq!(parse_signed(" -100"), -100);
         assert_eq!(parse_signed("1,500"), 1500);
+        assert_eq!(parse_signed("1.5"), 1);
+        assert_eq!(parse_signed("\u{2212}100"), -100);
         assert_eq!(parse_signed("-99999999999"), i32::MIN);
         assert_eq!(parse_signed("99999999999999999999999"), i32::MAX);
     }

@@ -3,45 +3,54 @@
 
 use dioxus::prelude::*;
 use hkf_core::cards::Rank;
-use hkf_core::error::RulesField;
+use hkf_core::error::{RulesField, StoreError};
 use hkf_core::ids::{BookTypeId, PresetId};
 use hkf_core::presets::hand_and_foot;
 use hkf_core::rules::{BookKind, RuleSet};
+use hkf_core::store::Loaded;
 
 use crate::app::Route;
+use crate::components::conflict::{ConflictDialog, ConflictKind};
 use crate::components::inputs::{PointsInput, SignedInput, Stepper};
 use crate::model::counter::pile_label;
 use crate::model::rules_form::{
     KINDS, PILES, add_book_type, add_required_book, add_round, add_special_rank, kind_label,
     messages, remove_book_type, set_pile,
 };
-use crate::screens::list_presets;
-use crate::state::use_app;
+use crate::state::{AppState, use_app};
+
+/// Custom rules with their revision (spec §9), or why they can't be edited.
+fn load(app: &AppState, id: &PresetId) -> Result<Loaded<RuleSet>, String> {
+    match app.store().load_preset(id) {
+        Ok(loaded) => Ok(loaded),
+        Err(StoreError::BuiltinReadOnly) => {
+            Err("Built-in rules can't be changed. Duplicate them to make your own.".into())
+        }
+        Err(StoreError::NotFound(_)) => Err("These rules don't exist any more.".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
 
 #[component]
 pub fn RuleEditor(id: PresetId) -> Element {
     let mut app = use_app();
     let nav = use_navigator();
-    // The rules as saved, or why they can't be edited here.
-    let saved: Result<RuleSet, &'static str> =
-        use_hook(
-            move || match list_presets(&mut app).into_iter().find(|p| p.id == id) {
-                Some(rules) if rules.builtin => {
-                    Err("Built-in rules can't be changed. Duplicate them to make your own.")
-                }
-                Some(rules) => Ok(rules),
-                None => Err("These rules don't exist any more."),
-            },
-        );
+    // The rules as saved, with their revision, or why they can't be edited.
+    let mut stored = use_signal(move || load(&app, &id));
     // A stand-in when there is nothing to edit; never shown.
-    let mut draft = use_signal({
-        let saved = saved.clone();
-        move || saved.unwrap_or_else(|_| hand_and_foot())
+    let mut draft = use_signal(move || {
+        stored
+            .peek()
+            .as_ref()
+            .map_or_else(|_| hand_and_foot(), |loaded| loaded.value.clone())
     });
     let mut confirm_cancel = use_signal(|| false);
+    // A save that hit a change or delete made elsewhere.
+    let mut conflict = use_signal(|| None::<ConflictKind>);
 
-    let saved = match saved {
-        Ok(saved) => saved,
+    let loaded = stored.read().clone();
+    let saved = match loaded {
+        Ok(loaded) => loaded.value,
         Err(message) => {
             return rsx! {
                 main { class: "page",
@@ -72,19 +81,56 @@ pub fn RuleEditor(id: PresetId) -> Element {
         .collect();
     let book_size = u32::from(rules.book_size);
 
-    let save = move |_| {
+    // `overwrite`: the conflict dialog's "Overwrite" or "Keep it".
+    let mut save = move |overwrite: bool| {
         let rules = draft.peek().clone();
-        match app.store().save_preset(&rules) {
-            Ok(()) => {
+        let store = app.store();
+        let result = if overwrite {
+            store.save_preset_overwrite(&rules)
+        } else {
+            let Ok(revision) = stored.peek().as_ref().map(|l| l.revision.clone()) else {
+                return;
+            };
+            store.save_preset(&rules, &revision)
+        };
+        match result {
+            Ok(_) => {
                 app.info(format!("Saved “{}”.", rules.name));
                 nav.push(Route::Rules {});
             }
+            Err(StoreError::Conflict { .. }) => conflict.set(Some(ConflictKind::Changed)),
+            Err(StoreError::Deleted { .. }) => conflict.set(Some(ConflictKind::Deleted)),
             Err(e) => app.error(format!("Couldn't save the rules: {e}")),
         }
+    };
+    // "Reload theirs" (the edits are dropped) or "Discard".
+    let theirs = move |_| match conflict.take() {
+        Some(ConflictKind::Changed) => {
+            let id = draft.peek().id.clone();
+            match app.store().load_preset(&id) {
+                Ok(loaded) => {
+                    draft.set(loaded.value.clone());
+                    stored.set(Ok(loaded));
+                    app.info("Reloaded the saved version.");
+                }
+                Err(e) => app.error(format!("Couldn't reload the rules: {e}")),
+            }
+        }
+        Some(ConflictKind::Deleted) => {
+            nav.push(Route::Rules {});
+        }
+        None => {}
+    };
+    let mine = move |_| {
+        conflict.set(None);
+        save(true);
     };
 
     rsx! {
         main { class: "page rule-editor",
+            if let Some(kind) = conflict() {
+                ConflictDialog { kind, on_theirs: theirs, on_mine: mine }
+            }
             div { class: "page-header sticky",
                 div {
                     h1 { "Edit rules" }
@@ -106,7 +152,7 @@ pub fn RuleEditor(id: PresetId) -> Element {
                                 if problems == 1 { "1 problem to fix" } else { "{problems} problems to fix" }
                             }
                         }
-                        button { class: "primary big", disabled: problems > 0 || !dirty, onclick: save, "Save rules" }
+                        button { class: "primary big", disabled: problems > 0 || !dirty, onclick: move |_| save(false), "Save rules" }
                     }
                 }
             }
@@ -385,7 +431,8 @@ pub fn RuleEditor(id: PresetId) -> Element {
 fn Problems(messages: Vec<String>) -> Element {
     rsx! {
         if !messages.is_empty() {
-            ul { class: "issues",
+            // Announced as it appears, so a screen reader hears what broke.
+            ul { class: "issues", role: "alert",
                 for message in messages {
                     li { "{message}" }
                 }
@@ -433,6 +480,7 @@ fn BookTypeSelect(
 #[cfg(test)]
 mod tests {
     use hkf_core::presets::hand_knee_and_foot;
+    use hkf_core::store::Revision;
 
     use crate::testing::{render_route, temp_store};
 
@@ -440,7 +488,7 @@ mod tests {
     fn the_editor_shows_every_section_for_custom_rules() {
         let (_dir, store) = temp_store();
         let mine = hand_knee_and_foot().duplicate("House rules");
-        store.save_preset(&mine).unwrap();
+        store.save_preset(&mine, &Revision::absent()).unwrap();
         let html = render_route(&store, &format!("/rules/{}", mine.id));
         for text in [
             "Edit rules",

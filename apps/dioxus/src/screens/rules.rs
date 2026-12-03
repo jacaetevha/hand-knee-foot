@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 use hkf_core::error::StoreError;
 use hkf_core::ids::PresetId;
 use hkf_core::rules::RuleSet;
+use hkf_core::store::Revision;
 
 use crate::app::Route;
 use crate::model::rules_form::summary;
@@ -20,8 +21,8 @@ pub fn Rules() -> Element {
     // A copy is saved at once and opened in the editor.
     let mut duplicate = move |rules: RuleSet| {
         let copy = rules.duplicate(format!("{} (copy)", rules.name));
-        match app.store().save_preset(&copy) {
-            Ok(()) => {
+        match app.store().save_preset(&copy, &Revision::absent()) {
+            Ok(_) => {
                 nav.push(Route::RuleEditor { id: copy.id });
             }
             Err(e) => app.error(format!("Couldn't copy the rules: {e}")),
@@ -107,7 +108,9 @@ mod tests {
     fn rules_lists_built_ins_read_only_and_custom_ones_editable() {
         let (_dir, store) = temp_store();
         let mine = hand_and_foot().duplicate("House rules");
-        store.save_preset(&mine).unwrap();
+        store
+            .save_preset(&mine, &hkf_core::store::Revision::absent())
+            .unwrap();
         let html = render_route(&store, "/rules");
         assert!(html.contains(">Hand & Foot<"), "{html}");
         assert!(

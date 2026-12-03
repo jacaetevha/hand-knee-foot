@@ -62,7 +62,9 @@ fn write_snapshots() {
         .update(&store, |g| g.finish(Utc::now()))
         .unwrap();
     let house = hand_knee_and_foot().duplicate("House rules");
-    store.save_preset(&house).unwrap();
+    store
+        .save_preset(&house, &hkf_core::store::Revision::absent())
+        .unwrap();
     store
         .import_theme(
             "ocean.css",

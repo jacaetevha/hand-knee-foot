@@ -429,7 +429,7 @@ fn BookRow(
                     }
                 }
                 if let Some(message) = message {
-                    span { class: "error", "{message}" }
+                    span { class: "error", role: "alert", "{message}" }
                 }
             }
             div { class: "stack",
