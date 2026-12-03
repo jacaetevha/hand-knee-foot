@@ -1,0 +1,358 @@
+# Hand & Foot / Hand, Knee & Foot Scorer — Design
+
+Date: 2026-12-02
+Status: Approved in brainstorming; pending spec review
+
+## 1. Purpose
+
+A desktop app (macOS, Linux, Windows) for **scoring** the card games *Hand & Foot* (HF) and
+*Hand, Knee & Foot* (HKF). It is a scorekeeper, not a playable card game: players play with
+real cards and enter results at the end of each round.
+
+The app is built **twice**, with two UI stacks sharing one Rust core:
+
+- **Dioxus** desktop app (all Rust, CSS styling)
+- **Tauri 2** app (Rust backend + Svelte 5 / TypeScript frontend)
+
+Both must look and behave the same and share the same data on disk.
+
+### Goals
+
+- Configurable rules with built-in and user-defined presets.
+- Fast, low-mental-math round entry: books entered by face, with card values summed by the app.
+- Teams or individuals, chosen per game.
+- Autosave/resume, game history, and per-player stats.
+- A modern look ("Midnight felt" default theme) with user-uploadable CSS themes.
+
+### Non-goals (YAGNI)
+
+- Playing the card game itself, dealing, or enforcing play rules beyond what affects scoring.
+- Mobile builds, cloud sync, multi-device networking, accounts.
+- Players joining a game already in progress.
+- Code signing and notarization (basic unsigned bundles only).
+
+## 2. Architecture
+
+```
+hand-knee-foot/                  Cargo workspace, git repo
+├── crates/
+│   └── hkf-core/                pure Rust library, no UI deps
+│       ├── rules.rs             RuleSet, BookType, built-in presets
+│       ├── book.rs              BookEntry → derived book type + value
+│       ├── scoring.rs           RoundEntry → RoundScore (pure functions)
+│       ├── validate.rs          field-level validation of round entries & rule sets
+│       ├── game.rs              Game, Team, Round, state transitions, standings
+│       ├── roster.rs            Player (persistent identity)
+│       ├── stats.rs             per-player stats derived from finished games
+│       ├── theme.rs             theme metadata parsing & validation
+│       └── store.rs             JSON/CSS persistence in the OS data dir
+├── apps/
+│   ├── dioxus/                  Dioxus (latest stable, 0.7+) desktop app → hkf-core
+│   └── tauri/
+│       ├── src-tauri/           thin #[tauri::command] wrappers → hkf-core
+│       └── src/                 Svelte 5 + TypeScript + Vite
+└── shared/theme/
+    ├── base.css                 "Midnight felt": design tokens + component styles
+    ├── preview.html             sample mini-scoreboard used for theme previews
+    └── fonts/                   Inter, Playfair Display (OFL), bundled for offline use
+```
+
+Principles:
+
+- **`hkf-core` owns all logic and state transitions.** UIs never compute scores; they send
+  inputs to the core and render what it returns. Scoring logic is tested once.
+- **One data directory shared by both apps**, resolved with the `directories` crate
+  (`ProjectDirs::from("", "", "HandKneeFoot")`). A game started in one app is visible in the other.
+- **One shared stylesheet** (`shared/theme/base.css`) used by both frontends, so they look identical.
+  Components style themselves only through CSS custom properties (tokens), which is what makes
+  themes possible.
+- TypeScript types for the Tauri frontend are generated from core structs with `ts-rs`
+  (behind a `ts` cargo feature on `hkf-core`), so the two sides cannot drift.
+
+## 3. Rules model
+
+### 3.1 RuleSet
+
+A preset is a named, saved `RuleSet`. Games store a **snapshot** of the RuleSet they were started
+with, so editing or deleting a preset never changes existing games.
+
+```rust
+struct RuleSet {
+    id: PresetId,
+    name: String,
+    builtin: bool,                       // built-ins are read-only; "Duplicate" to customize
+    rounds: Vec<RoundRule>,
+    piles: Vec<Pile>,                    // HF: [Hand, Foot]; HKF: [Hand, Knee, Foot]
+    card_values: CardValues,
+    red_three: RedThree,                 // laid_down: +100, caught: −100 (signed values)
+    book_size: u8,                       // cards in a completed book; default 7
+    max_wilds_in_dirty: u8,              // default 3
+    book_types: Vec<BookType>,
+    special_ranks: Vec<(Rank, BookTypeId)>, // HKF: 5 → fives, 7 → sevens
+    required_books: Vec<(BookTypeId, u8)>,  // "making book"; empty = no requirement
+    going_out_bonus: i32,                // default 100
+    going_down_first_bonus: i32,         // HF default 0, HKF default 100
+    notes: String,                       // play-rule reminders shown in the UI (not enforced)
+}
+
+struct RoundRule { meld_minimum: u32, optional: bool }
+
+struct CardValues {                      // defaults
+    joker: i32,       // 50
+    two: i32,         // 20  (2s are wild)
+    ace: i32,         // 20
+    eight_to_king: i32, // 10
+    four_to_seven: i32, // 5
+    black_three: i32,   // 5
+}
+
+struct BookType {
+    id: BookTypeId,
+    label: String,
+    color: String,        // display hint, e.g. "red", "black", "gold"
+    points: i32,          // the book bonus
+    kind: BookKind,       // Clean | Dirty | Wild | Special
+    allow_wilds: bool,    // only meaningful for Special; default false
+}
+```
+
+`Rank` is one of `4 5 6 7 8 9 10 J Q K A` (the bookable ranks; 3s are not bookable and 2s are wild).
+
+A RuleSet must contain exactly one `Clean` and one `Dirty` book type, at most one `Wild`, and any
+number of `Special` types. Every `special_ranks` entry must reference a `Special` type.
+`RulesError` is returned when these invariants are broken or values are invalid
+(e.g. `book_size` < 3, `max_wilds_in_dirty` ≥ `book_size`, no rounds, a required book type that
+doesn't exist).
+
+### 3.2 Built-in presets
+
+| | Hand & Foot | Hand, Knee & Foot |
+|---|---|---|
+| Rounds (meld minimum) | 50, 90, 120, 150 | 50, 90, 120, 150, 180 (**round 5 optional**) |
+| Piles | Hand, Foot | Hand, Knee, Foot |
+| Book types | Clean 500, Dirty 300 | Clean 500, Dirty 300, Wild 1500, 5s 1000, 7s 1000 |
+| Special ranks | — | 5 → 5s book, 7 → 7s book (no wilds allowed) |
+| Required books ("making book") | none | 1 each of Clean, Dirty, Wild, 5s, 7s |
+| Going out bonus | 100 | 100 |
+| Going down first bonus | 0 | 100 |
+| Red 3s | +100 laid down / −100 caught | same |
+| Book size / max wilds in dirty | 7 / 3 | 7 / 3 |
+| Card values | defaults above | defaults above |
+
+Point values for Wild/5s/7s books are reasonable defaults and are editable in custom presets.
+
+## 4. Round entry and scoring
+
+### 4.1 Entities
+
+A **scoring unit** is a team (1+ players). "Individuals" mode is simply teams of one.
+
+```rust
+struct RoundEntry {               // one per team per round
+    team: TeamId,
+    books: Vec<BookEntry>,
+    red_threes_laid: u8,
+    red_threes_caught: u8,
+    other_table_points: u32,      // melds that are not completed books (entered positive)
+    held_points: u32,             // cards left in hand/knee/foot (entered positive, subtracted)
+    went_down_first: bool,
+    went_out: bool,
+}
+
+struct BookEntry {
+    face: BookFace,               // Rank(r) or Wild
+    twos: u8,                     // wild 2s in the book
+    jokers: u8,                   // jokers in the book
+}
+```
+
+### 4.2 Book value
+
+For a book with face `Rank(r)`: `naturals = book_size − twos − jokers`.
+For `Wild`: `twos + jokers` must equal `book_size` and `naturals = 0`.
+
+Derived book type:
+
+1. Face `Wild` → the RuleSet's `Wild` type (error if the RuleSet has none).
+2. Face `Rank(r)` where `r` is in `special_ranks` → that Special type. If it has wilds and
+   `allow_wilds` is false → validation error.
+3. Otherwise, no wilds → `Clean`; any wilds → `Dirty` (wilds ≤ `max_wilds_in_dirty`, else error).
+
+`card_points = naturals × value(r) + twos × card_values.two + jokers × card_values.joker`
+
+`book_value = book_type.points + card_points`
+
+Example (defaults): dirty K book with two 2s → 300 + (5×10 + 2×20) = 390.
+
+### 4.3 Round score
+
+```
+round_score = Σ book_value
+            + other_table_points
+            + red_threes_laid × red_three.laid_down
+            + red_threes_caught × red_three.caught        (caught is negative)
+            + (went_down_first ? going_down_first_bonus : 0)
+            + (went_out ? going_out_bonus : 0)
+            − held_points
+```
+
+The core returns a `RoundScore` with an itemized breakdown (per-book values, each bonus, subtotal
+lines) so the UI can show live subtotals. Scores may be negative.
+
+### 4.4 Validation (core, field-level)
+
+`validate_round(&rules, &[RoundEntry]) -> Vec<ValidationIssue>` where each issue names the team,
+the field (or the book index), and a human-readable message. Rules:
+
+- A rank book has `naturals ≥ 1`. A wild book has `twos + jokers == book_size`.
+- Dirty book wilds ≤ `max_wilds_in_dirty`; Special books respect `allow_wilds`.
+- A `Wild` face is only allowed if the RuleSet has a Wild book type.
+- At most one team per round has `went_out`; at most one has `went_down_first`.
+- `went_out` is only valid if the team's books satisfy `required_books`
+  (counts by derived book type). The UI disables the toggle and shows what's missing,
+  e.g. "needs: 7s book".
+- A round can be saved only when there are no issues. The core rejects invalid saves even if a UI
+  doesn't check first.
+
+### 4.5 Card-counter helper
+
+A UI popover available on `other_table_points` and `held_points`. It shows +/− steppers per card
+category (Joker, 2, A, 8–K, 4–7, black 3; red 3 is excluded since it has its own fields). For
+`held_points`, it has one column per pile in the RuleSet (Hand / Knee / Foot). The total (computed
+by a core function `count_points(&card_values, &counts)`) is written back into the field. Counts
+are not persisted; only the resulting number is.
+
+## 5. Game lifecycle
+
+```rust
+struct Game {
+    id: GameId, schema_version: u32,
+    created_at, updated_at, finished_at: Option<_>,
+    rules: RuleSet,                       // snapshot
+    teams: Vec<Team>,                     // Team { id, name, players: Vec<PlayerId> }
+    rounds: Vec<RoundRecord>,             // RoundRecord { index, entries: Vec<RoundEntry> }
+}
+```
+
+- **New game:** pick a preset, choose a layout (2×2, 3×2, N individuals, or custom), and fill slots
+  from the roster. Team names are optional; the default is players' names joined ("Jason & Kim").
+  Each player can appear in only one team. Every team needs at least one player, and there must be at
+  least 2 teams.
+- **Record round:** valid only for the next round index, and only if the game isn't finished.
+- **Edit round:** any recorded round can be edited, including in finished games; totals recompute
+  (they are always derived, never stored).
+- **Advancing:** after the last *required* round, the app asks "Play round N or finish?" for each
+  remaining optional round. After the final round, the game finishes. A game can also be finished
+  early from the scoreboard (with confirmation); it is then a finished game with fewer rounds.
+- **Standings:** totals = Σ round scores, ranked descending; ties share a rank. The winners are all
+  teams at rank 1.
+- **Autosave:** every state change is persisted immediately. Home shows the most recent unfinished
+  game as "Resume". Several unfinished games may exist; History lists them with an "in progress" tag.
+
+## 6. Roster and stats
+
+```rust
+struct Player { id: PlayerId, name: String, archived: bool, created_at }
+```
+
+- Players are created anywhere a name is typed (team builder type-ahead: Enter on a new name creates
+  the player), or from the Players screen. Names are trimmed, non-empty, and unique
+  case-insensitively among non-archived players.
+- Rename and archive are supported. Archived players are hidden from pickers but stay in history.
+  Players are never hard-deleted while referenced by a game.
+- **Stats** (finished games only, computed on demand from game files). Team results are attributed
+  to each player on the team: games played, wins (rank 1, ties count), win %, average round score,
+  books per game, times went out, and times went down first. Optionally filtered by preset name.
+
+## 7. Themes
+
+- A theme is a single CSS file that overrides design tokens declared on `:root` in `base.css`
+  (`--bg`, `--bg-elevated`, `--text`, `--text-muted`, `--accent`, `--accent-contrast`, `--danger`,
+  `--success`, `--font-body`, `--font-display`, `--radius`, `--shadow`, `--leader-glow`, and so on;
+  the full list lives in `base.css`).
+- `base.css` (Midnight felt) is **always loaded first**; the active theme is layered on top.
+  A partial theme is valid, and a broken theme cannot make the UI unreadable.
+- Optional metadata header: `/* @name Ocean  @author Jason */`. Without it, the name comes from the
+  filename.
+- **Upload:** a file picker (`rfd` in Dioxus, the dialog plugin in Tauri) chooses a file, and the
+  core validates it with `lightningcss`. It rejects files that fail to parse, use `@import`, or
+  reference `http(s):` URLs (themes must work offline and not fetch remote content). Valid files are
+  copied to `themes/<slug>.css`. Errors show the parser message.
+- **Theme manager:** a grid of previews. Each preview is an `<iframe srcdoc>` containing
+  `preview.html` (a sample mini-scoreboard) + `base.css` + that theme, so previews are isolated from
+  each other and from the app. Clicking a theme swaps the active `<style>` element immediately and
+  persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot.
+
+## 8. Screens
+
+1. **Home:** Resume card, New Game, plus links to History, Players & Stats, Rules, Themes, Settings.
+2. **New Game:** preset picker → team layout → roster type-ahead slots → Start.
+3. **Scoreboard:** ranked teams with leader highlight, round X of Y, the current meld minimum,
+   a "Score Round N" button, an expandable round-by-round grid (click a cell to edit that round),
+   and Finish Game.
+4. **Score Round:** a tab or column per team with the book builder (rank chips 4–A + Wild if
+   available; per-book 2s/Jokers steppers; derived type and value shown on each book), red 3
+   steppers, other table points and held points (each with a counter popover), and went-down-first
+   and went-out toggles. Live subtotals; inline validation messages; Save disabled until valid.
+5. **Round summary:** an animated reveal of round scores and new standings → Continue, or the
+   optional-round prompt, or Finish → a winner screen.
+6. **History:** games (date, preset, teams, scores, in-progress tag) → read-only scoreboard
+   (rounds still editable), delete with confirmation.
+7. **Players & Stats:** roster management and the stats table.
+8. **Rules:** preset list; duplicate; edit form covering every RuleSet field with live `RulesError`
+   feedback; delete custom presets (games keep their snapshots).
+9. **Themes:** as in §7.
+10. **Settings:** active theme, "open data folder" button.
+
+Responsive down to about 768 px wide; narrow layouts stack vertically. Visual default: Midnight felt
+(background ≈ `#0f1f1a`, gold accent ≈ `#d4af37`, Inter body, Playfair Display headings, suit motifs,
+soft gold glow on the leader).
+
+## 9. Persistence
+
+```
+<data_dir>/
+├── settings.json        { schema_version, active_theme }
+├── roster.json          { schema_version, players: [...] }
+├── presets/<id>.json    custom presets only (built-ins live in code)
+├── games/<id>.json      one file per game
+├── themes/<slug>.css    uploaded themes
+└── quarantine/          unreadable files moved here
+```
+
+- JSON via `serde`. IDs are UUIDv4. Every file carries `schema_version` (starting at 1); the loader
+  runs migrations for older versions and refuses newer ones with a clear error.
+- **Atomic writes:** write `<file>.tmp`, fsync, then rename over the target.
+- **Concurrent apps:** the store remembers each file's mtime when it was loaded. On save, if the mtime
+  changed, it returns `StoreError::Conflict`. The UI then offers "Reload" (discard local changes)
+  or "Overwrite".
+- **Corrupt files:** on load, a file that fails to parse is moved to `quarantine/` and reported
+  to the UI, which shows a toast. The app keeps running.
+
+## 10. Error handling
+
+`hkf-core` uses `thiserror` enums:
+
+- `ValidationError` / `ValidationIssue` — round entry problems, field-addressable.
+- `RulesError` — invalid RuleSet.
+- `StoreError` — `Io`, `Parse`, `Conflict`, `UnsupportedSchema`, `NotFound`.
+- `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `Io`.
+
+The UIs never panic on these: they show inline messages (validation), toasts (store/theme), or a
+conflict dialog. Tauri commands map errors to a serializable `{ kind, message, details }`.
+
+## 11. Testing
+
+- **Core unit tests:** book type derivation and values (clean, dirty, wild, special, wild limits,
+  `allow_wilds`), round score composition, red 3s, both bonuses, held points, required books and the
+  went-out check, uniqueness of went-out / went-down-first, optional-round flow, editing a past round
+  then recomputing totals, standings with ties, the RuleSet invariants, `count_points`.
+- **Golden tests:** a full sample game for each built-in preset with hand-checked totals.
+- **Property tests (`proptest`):** totals == Σ round scores; scoring and validation never panic on
+  arbitrary entries.
+- **Store tests (tempdir):** round-trip for every file type, atomic write, conflict detection,
+  quarantine, schema version handling.
+- **Theme tests:** metadata parsing; rejection of `@import`, remote URLs, and invalid CSS.
+- **Tauri:** integration tests for the command layer (error mapping, round trip through the store).
+- **UIs:** a manual smoke checklist per platform; a CI workflow (GitHub Actions) that builds both
+  apps and runs all tests on macOS, Linux, and Windows.
