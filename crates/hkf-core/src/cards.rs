@@ -6,6 +6,7 @@ use crate::{Points, pts};
 
 /// The ranks that can form a book. 3s cannot be booked, and 2s are wild.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Rank {
     Four,
     Five,
@@ -136,6 +137,15 @@ mod tests {
         assert_eq!(
             labels,
             ["4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+        );
+    }
+
+    #[test]
+    fn rank_serializes_as_snake_case() {
+        assert_eq!(serde_json::to_string(&Rank::Ace).unwrap(), r#""ace""#);
+        assert_eq!(
+            serde_json::from_str::<Rank>(r#""four""#).unwrap(),
+            Rank::Four
         );
     }
 

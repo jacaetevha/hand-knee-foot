@@ -14,6 +14,7 @@ pub enum RulesError {
     NoRounds,
     #[error("round 1 cannot be optional")]
     FirstRoundOptional,
+    /// Round number, 1-based as shown to the user.
     #[error("optional rounds must come after every required round (round {0} is required)")]
     OptionalBeforeRequired(usize),
     #[error("the rule set needs at least one pile")]
@@ -71,6 +72,7 @@ pub enum GameError {
     Validation(#[from] ValidationError),
     #[error("a game needs at least two teams")]
     NeedTwoTeams,
+    /// Team number, 1-based as shown to the user.
     #[error("team {0} has no players")]
     EmptyTeam(usize),
     #[error("a player can only be on one team")]
@@ -79,7 +81,8 @@ pub enum GameError {
     AlreadyFinished,
     #[error("every round in these rules has been played")]
     NoMoreRounds,
-    #[error("round {0} has not been played")]
+    /// 0-based round index (the message shows it 1-based).
+    #[error("round {} has not been played", .0 + 1)]
     RoundNotFound(usize),
     #[error("record at least one round before finishing")]
     NoRoundsToFinish,

@@ -12,16 +12,13 @@ macro_rules! uuid_id {
         #[serde(transparent)]
         pub struct $name(pub Uuid);
 
+        // No `Default` on purpose: a default that is a fresh random id would
+        // silently invent ids (e.g. via `#[serde(default)]`).
+        #[allow(clippy::new_without_default)]
         impl $name {
             /// A new random id.
             pub fn new() -> Self {
                 Self(Uuid::new_v4())
-            }
-        }
-
-        impl Default for $name {
-            fn default() -> Self {
-                Self::new()
             }
         }
 

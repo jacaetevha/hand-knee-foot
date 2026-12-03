@@ -66,6 +66,9 @@ Principles:
 - **One shared stylesheet** (`shared/theme/base.css`) used by both frontends, so they look identical.
   Components style themselves only through CSS custom properties (tokens), which is what makes
   themes possible.
+- Scores (`Points`) are `i64` in Rust. In the generated TypeScript they must map to `number`
+  (`#[ts(type = "number")]`), not `bigint`, because serde_json writes JSON numbers. Real scores
+  are far below 2^53, so precision is not a concern in practice.
 - TypeScript types for the Tauri frontend are generated from core structs with `ts-rs`
   (behind a `ts` cargo feature on `hkf-core`), so the two sides cannot drift.
 
@@ -351,7 +354,8 @@ soft gold glow on the leader).
   `Vec<ValidationIssue>`; a rejected save returns `ValidationError(Vec<ValidationIssue>)`.
 - `RulesError` — invalid RuleSet.
 - `StoreError` — `Io`, `Parse`, `Conflict`, `UnsupportedSchema`, `NotFound`.
-- `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `Io`.
+- `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `BuiltinReadOnly`, `NotFound` (I/O failures
+  surface as `StoreError::Io`; store operations wrap theme errors as `StoreError::Theme`).
 
 The UIs never panic on these: they show inline messages (validation), toasts (store/theme), or a
 conflict dialog. Tauri commands map errors to a serializable `{ kind, message, details }`.
