@@ -75,7 +75,6 @@ pub fn slugify(name: &str) -> String {
     }
 }
 
-/// Reject CSS that does not parse, uses `@import`, or loads remote resources.
 /// Reject CSS that does not parse, uses `@import`, or references anything other
 /// than `data:` URLs and relative paths.
 ///
@@ -85,6 +84,10 @@ pub fn slugify(name: &str) -> String {
 /// every string as well as every `url()`, because `image-set("…")`, `src("…")`
 /// and `var()` substitution can all turn a plain string into a fetch.
 pub fn validate_css(css: &str) -> Result<(), ThemeError> {
+    // Previews inline the CSS in a <style> element; never let it close one.
+    if css.to_ascii_lowercase().contains("</style") {
+        return Err(ThemeError::ClosesStyleElement);
+    }
     let sheet = StyleSheet::parse(css, ParserOptions::default()).map_err(|e| {
         let message = e.kind.to_string();
         ThemeError::Parse(match e.loc {
@@ -273,6 +276,20 @@ mod tests {
             (Some("Ocean".into()), Some("jason@example.com".into()))
         );
         assert_eq!(parse_meta("/* @names Nope */"), (None, None));
+    }
+
+    #[test]
+    fn rejects_css_that_could_close_a_style_element() {
+        for css in [
+            "/* </style><script>alert(1)</script> */ :root{}",
+            r#":root{--x:"</StYle><meta http-equiv=refresh content='0;url=x'>"}"#,
+        ] {
+            assert_eq!(
+                validate_css(css),
+                Err(ThemeError::ClosesStyleElement),
+                "{css}"
+            );
+        }
     }
 
     #[test]

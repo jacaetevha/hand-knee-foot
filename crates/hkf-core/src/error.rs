@@ -116,8 +116,10 @@ pub enum ThemeError {
     Parse(String),
     #[error("themes cannot use @import")]
     ForbiddenImport,
-    #[error("themes cannot load remote resources ({0})")]
+    #[error("themes may only use data: URLs and relative paths (found `{0}`)")]
     RemoteUrl(String),
+    #[error("themes cannot contain `</style`")]
+    ClosesStyleElement,
     #[error("the built-in theme cannot be changed or deleted")]
     BuiltinReadOnly,
     #[error("theme `{0}` not found")]

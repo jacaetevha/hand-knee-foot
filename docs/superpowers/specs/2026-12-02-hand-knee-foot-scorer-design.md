@@ -288,9 +288,10 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
 - Optional metadata header: `/* @name Ocean  @author Jason */`. Without it, the name comes from the
   filename.
 - **Upload:** a file picker (`rfd` in Dioxus, the dialog plugin in Tauri) chooses a file, and the
-  core validates it with `lightningcss`. It rejects files that fail to parse, use `@import`, or
-  reference `http(s):` URLs (themes must work offline and not fetch remote content). Valid files are
-  copied to `themes/<slug>.css`. Errors show the parser message.
+  core validates it with `lightningcss`. It rejects files that fail to parse, use `@import`,
+  contain `</style`, or reference anything other than `data:` URLs and relative paths (themes must
+  work offline and not fetch remote content). Valid files are copied to `themes/<slug>.css`.
+  Errors show the parser message.
 - **Content-Security-Policy (both apps, including preview iframes):** no remote hosts, e.g.
   `default-src 'self'; img-src 'self' data: <asset>; font-src 'self' data: <asset>;
   style-src 'self' 'unsafe-inline'`. The CSP is the real enforcement point; the core's theme
@@ -298,7 +299,8 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   every `url()` and every string) is a friendly first check.
 - **Theme manager:** a grid of previews. Each preview is an `<iframe srcdoc>` containing
   `preview.html` (a sample mini-scoreboard) + `base.css` + that theme, so previews are isolated from
-  each other and from the app. Relative URLs don't resolve inside `srcdoc`, so the CSS is inlined
+  each other and from the app. Theme CSS is inserted into preview documents and the app with
+  `textContent` (or the DOM), never by string concatenation into HTML. Relative URLs don't resolve inside `srcdoc`, so the CSS is inlined
   and the bundled fonts are referenced with `data:` URLs (or each app's asset protocol). Clicking a theme swaps the active `<style>` element immediately and
   persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot.
 
