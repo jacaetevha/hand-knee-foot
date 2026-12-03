@@ -16,6 +16,8 @@ base64 = "0.22"
 chrono = "0.4"
 # Already in the tree through dioxus-desktop; used for toast timers.
 tokio = { version = "1", features = ["time"] }
+# Ids for book types added in the rule editor (the core uses the same crate).
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 dioxus-ssr = "=0.7.10"

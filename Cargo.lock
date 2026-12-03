@@ -2177,6 +2177,7 @@ dependencies = [
  "hkf-core",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
