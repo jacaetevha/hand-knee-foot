@@ -1,7 +1,7 @@
 # Hand & Foot / Hand, Knee & Foot Scorer — Design
 
 Date: 2026-12-02
-Status: Approved in brainstorming; pending spec review
+Status: Approved in brainstorming; spec review passed
 
 ## 1. Purpose
 
@@ -78,7 +78,7 @@ with, so editing or deleting a preset never changes existing games.
 
 ```rust
 struct RuleSet {
-    id: PresetId,
+    id: PresetId,                        // built-ins use fixed ids: "builtin-hf", "builtin-hkf"
     name: String,
     builtin: bool,                       // built-ins are read-only; "Duplicate" to customize
     rounds: Vec<RoundRule>,
@@ -122,7 +122,8 @@ A RuleSet must contain exactly one `Clean` and one `Dirty` book type, at most on
 number of `Special` types. Every `special_ranks` entry must reference a `Special` type.
 `RulesError` is returned when these invariants are broken or values are invalid
 (e.g. `book_size` < 3, `max_wilds_in_dirty` ≥ `book_size`, no rounds, a required book type that
-doesn't exist).
+doesn't exist, the first round optional, or an optional round followed by a required one:
+optional rounds must all come at the end).
 
 ### 3.2 Built-in presets
 
@@ -170,12 +171,15 @@ struct BookEntry {
 
 For a book with face `Rank(r)`: `naturals = book_size − twos − jokers`.
 For `Wild`: `twos + jokers` must equal `book_size` and `naturals = 0`.
+Arithmetic is done in `i32` (or checked), so out-of-range input produces a validation issue, never
+an underflow or panic.
 
 Derived book type:
 
 1. Face `Wild` → the RuleSet's `Wild` type (error if the RuleSet has none).
 2. Face `Rank(r)` where `r` is in `special_ranks` → that Special type. If it has wilds and
-   `allow_wilds` is false → validation error.
+   `allow_wilds` is false → validation error. If `allow_wilds` is true, the same
+   `max_wilds_in_dirty` limit applies.
 3. Otherwise, no wilds → `Clean`; any wilds → `Dirty` (wilds ≤ `max_wilds_in_dirty`, else error).
 
 `card_points = naturals × value(r) + twos × card_values.two + jokers × card_values.joker`
@@ -204,6 +208,7 @@ lines) so the UI can show live subtotals. Scores may be negative.
 `validate_round(&rules, &[RoundEntry]) -> Vec<ValidationIssue>` where each issue names the team,
 the field (or the book index), and a human-readable message. Rules:
 
+- There is exactly one entry per team in the game: no duplicates, no unknown `TeamId`s.
 - A rank book has `naturals ≥ 1`. A wild book has `twos + jokers == book_size`.
 - Dirty book wilds ≤ `max_wilds_in_dirty`; Special books respect `allow_wilds`.
 - A `Wild` face is only allowed if the RuleSet has a Wild book type.
@@ -242,8 +247,11 @@ struct Game {
 - **Edit round:** any recorded round can be edited, including in finished games; totals recompute
   (they are always derived, never stored).
 - **Advancing:** after the last *required* round, the app asks "Play round N or finish?" for each
-  remaining optional round. After the final round, the game finishes. A game can also be finished
-  early from the scoreboard (with confirmation); it is then a finished game with fewer rounds.
+  remaining optional round. This choice is not stored: resuming a game whose required rounds are all
+  recorded shows the prompt again. After the final round, the game finishes. A game can also be
+  finished early from the scoreboard (with confirmation) once at least one round is recorded; it is
+  then a normal finished game with fewer rounds and counts in stats. A game with zero rounds can
+  only be deleted, not finished.
 - **Standings:** totals = Σ round scores, ranked descending; ties share a rank. The winners are all
   teams at rank 1.
 - **Autosave:** every state change is persisted immediately. Home shows the most recent unfinished
@@ -271,7 +279,9 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   `--success`, `--font-body`, `--font-display`, `--radius`, `--shadow`, `--leader-glow`, and so on;
   the full list lives in `base.css`).
 - `base.css` (Midnight felt) is **always loaded first**; the active theme is layered on top.
-  A partial theme is valid, and a broken theme cannot make the UI unreadable.
+  A partial theme is valid: missing tokens fall back to the base values. A theme that parses but
+  looks bad (e.g. `--text` equal to `--bg`) can't be prevented, so Settings and the Themes screen
+  always offer "Reset to Midnight felt", and the app can be started with `--reset-theme`.
 - Optional metadata header: `/* @name Ocean  @author Jason */`. Without it, the name comes from the
   filename.
 - **Upload:** a file picker (`rfd` in Dioxus, the dialog plugin in Tauri) chooses a file, and the
@@ -280,7 +290,8 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   copied to `themes/<slug>.css`. Errors show the parser message.
 - **Theme manager:** a grid of previews. Each preview is an `<iframe srcdoc>` containing
   `preview.html` (a sample mini-scoreboard) + `base.css` + that theme, so previews are isolated from
-  each other and from the app. Clicking a theme swaps the active `<style>` element immediately and
+  each other and from the app. Relative URLs don't resolve inside `srcdoc`, so the CSS is inlined
+  and the bundled fonts are referenced with `data:` URLs (or each app's asset protocol). Clicking a theme swaps the active `<style>` element immediately and
   persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot.
 
 ## 8. Screens
@@ -296,8 +307,9 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
    and went-out toggles. Live subtotals; inline validation messages; Save disabled until valid.
 5. **Round summary:** an animated reveal of round scores and new standings → Continue, or the
    optional-round prompt, or Finish → a winner screen.
-6. **History:** games (date, preset, teams, scores, in-progress tag) → read-only scoreboard
-   (rounds still editable), delete with confirmation.
+6. **History:** games (date, preset, teams, scores, in-progress tag). A finished game opens a
+   read-only scoreboard (rounds still editable); an in-progress game opens the live scoreboard.
+   Delete with confirmation.
 7. **Players & Stats:** roster management and the stats table.
 8. **Rules:** preset list; duplicate; edit form covering every RuleSet field with live `RulesError`
    feedback; delete custom presets (games keep their snapshots).
@@ -320,20 +332,23 @@ soft gold glow on the leader).
 └── quarantine/          unreadable files moved here
 ```
 
-- JSON via `serde`. IDs are UUIDv4. Every file carries `schema_version` (starting at 1); the loader
-  runs migrations for older versions and refuses newer ones with a clear error.
+- JSON via `serde`. IDs are UUIDv4 (except the fixed built-in preset ids). Every file carries
+  `schema_version` (starting at 1). The loader reads `schema_version` first, before the full
+  parse: older versions are migrated, and newer versions return `UnsupportedSchema` and leave the
+  file in place (another app on the same data folder may be newer).
 - **Atomic writes:** write `<file>.tmp`, fsync, then rename over the target.
 - **Concurrent apps:** the store remembers each file's mtime when it was loaded. On save, if the mtime
   changed, it returns `StoreError::Conflict`. The UI then offers "Reload" (discard local changes)
   or "Overwrite".
-- **Corrupt files:** on load, a file that fails to parse is moved to `quarantine/` and reported
+- **Corrupt files:** on load, a file whose version is supported but that fails to parse is moved to `quarantine/` and reported
   to the UI, which shows a toast. The app keeps running.
 
 ## 10. Error handling
 
 `hkf-core` uses `thiserror` enums:
 
-- `ValidationError` / `ValidationIssue` — round entry problems, field-addressable.
+- `ValidationIssue` — one field-addressable round-entry problem. `validate_round` returns
+  `Vec<ValidationIssue>`; a rejected save returns `ValidationError(Vec<ValidationIssue>)`.
 - `RulesError` — invalid RuleSet.
 - `StoreError` — `Io`, `Parse`, `Conflict`, `UnsupportedSchema`, `NotFound`.
 - `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `Io`.
@@ -341,7 +356,15 @@ soft gold glow on the leader).
 The UIs never panic on these: they show inline messages (validation), toasts (store/theme), or a
 conflict dialog. Tauri commands map errors to a serializable `{ kind, message, details }`.
 
-## 11. Testing
+## 11. Delivery phases
+
+1. `hkf-core` with full tests (no UI).
+2. Dioxus app on top of the finished core.
+3. Tauri app on top of the same core.
+
+Each phase gets its own implementation plan.
+
+## 12. Testing
 
 - **Core unit tests:** book type derivation and values (clean, dirty, wild, special, wild limits,
   `allow_wilds`), round score composition, red 3s, both bonuses, held points, required books and the
