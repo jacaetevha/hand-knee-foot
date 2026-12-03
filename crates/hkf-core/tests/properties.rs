@@ -3,11 +3,11 @@
 use chrono::Utc;
 use hkf_core::Points;
 use hkf_core::book::{BookEntry, BookFace};
-use hkf_core::cards::Rank;
+use hkf_core::cards::{CardValues, Rank};
 use hkf_core::game::{Game, RoundRecord, Team};
 use hkf_core::ids::{PlayerId, TeamId};
 use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-use hkf_core::rules::RuleSet;
+use hkf_core::rules::{BookKind, RuleSet};
 use hkf_core::scoring::{RoundEntry, score_entry};
 use hkf_core::validate::validate_round;
 use proptest::prelude::*;
@@ -15,9 +15,54 @@ use uuid::Uuid;
 
 const A: TeamId = TeamId(Uuid::from_u128(1));
 const B: TeamId = TeamId(Uuid::from_u128(2));
+const C: TeamId = TeamId(Uuid::from_u128(3));
 
-fn rules() -> impl Strategy<Value = RuleSet> {
+fn preset() -> impl Strategy<Value = RuleSet> {
     prop_oneof![Just(hand_and_foot()), Just(hand_knee_and_foot())]
+}
+
+/// A preset with its numbers and book sizes varied; only valid rule sets.
+fn mutated_rules() -> impl Strategy<Value = RuleSet> {
+    let points = || -1000i32..=1000;
+    let sizes = (3u8..=12).prop_flat_map(|size| (Just(size), 0..size));
+    let values = (points(), points(), points(), points(), points(), points());
+    let books = (
+        prop::collection::vec(points(), 5),
+        prop::collection::vec(any::<bool>(), 5),
+    );
+    (preset(), sizes, values, books)
+        .prop_map(
+            |(mut rules, (book_size, max_wilds), v, (book_points, allow_wilds))| {
+                rules.book_size = book_size;
+                rules.max_wilds_in_dirty = max_wilds;
+                rules.card_values = CardValues {
+                    joker: v.0,
+                    two: v.1,
+                    ace: v.2,
+                    eight_to_king: v.3,
+                    four_to_seven: v.4,
+                    black_three: v.5,
+                };
+                for (i, book_type) in rules.book_types.iter_mut().enumerate() {
+                    book_type.points = book_points[i % book_points.len()];
+                    if book_type.kind == BookKind::Special {
+                        book_type.allow_wilds = allow_wilds[i % allow_wilds.len()];
+                    }
+                }
+                rules
+            },
+        )
+        .prop_filter("rule set must validate", |rules| rules.validate().is_ok())
+}
+
+/// Built-in presets and mutated ones.
+fn rules() -> impl Strategy<Value = RuleSet> {
+    prop_oneof![1 => preset(), 3 => mutated_rules()]
+}
+
+/// Mostly counts that can make a valid book, sometimes anything.
+fn wild_count() -> impl Strategy<Value = u8> {
+    prop_oneof![4 => 0u8..=7, 1 => any::<u8>()]
 }
 
 fn book() -> impl Strategy<Value = BookEntry> {
@@ -25,7 +70,7 @@ fn book() -> impl Strategy<Value = BookEntry> {
         prop::sample::select(Rank::ALL.to_vec()).prop_map(BookFace::Rank),
         Just(BookFace::Wild),
     ];
-    (face, any::<u8>(), any::<u8>()).prop_map(|(face, twos, jokers)| BookEntry {
+    (face, wild_count(), wild_count()).prop_map(|(face, twos, jokers)| BookEntry {
         face,
         twos,
         jokers,
@@ -58,13 +103,30 @@ fn entry() -> impl Strategy<Value = RoundEntry> {
 }
 
 fn game(rules: RuleSet) -> Game {
-    let mut teams = vec![
-        Team::new("A", vec![PlayerId::new()]),
-        Team::new("B", vec![PlayerId::new()]),
-    ];
-    teams[0].id = A;
-    teams[1].id = B;
+    game_with_teams(rules, &[A, B])
+}
+
+fn game_with_teams(rules: RuleSet, ids: &[TeamId]) -> Game {
+    let teams = ids
+        .iter()
+        .map(|&id| Team {
+            id,
+            ..Team::new("T", vec![PlayerId::new()])
+        })
+        .collect();
     Game::new(rules, teams, Utc::now()).unwrap()
+}
+
+/// Either a fully arbitrary entry or one with few distinct scores, so that
+/// ties between teams actually happen.
+fn entry_or_tie_prone() -> impl Strategy<Value = RoundEntry> {
+    prop_oneof![
+        1 => entry(),
+        3 => (0u32..3).prop_map(|n| RoundEntry {
+            other_table_points: n * 50,
+            ..RoundEntry::empty(A)
+        }),
+    ]
 }
 
 proptest! {
@@ -99,6 +161,41 @@ proptest! {
                 .fold(0 as Points, |acc, e| acc.saturating_add(score_entry(&game.rules, e).total));
             prop_assert_eq!(total, expected);
         }
+    }
+
+    #[test]
+    fn standings_ranks_match_totals_and_winners_are_rank_one(
+        rules in rules(),
+        rounds in prop::collection::vec(prop::collection::vec(entry_or_tie_prone(), 3), 0..6),
+    ) {
+        let ids = [A, B, C];
+        let mut game = game_with_teams(rules, &ids);
+        // Bypass validation on purpose, as above.
+        game.rounds = rounds
+            .into_iter()
+            .map(|entries| RoundRecord {
+                entries: entries
+                    .into_iter()
+                    .zip(ids)
+                    .map(|(e, team)| RoundEntry { team, ..e })
+                    .collect(),
+            })
+            .collect();
+        let standings = game.standings();
+        prop_assert_eq!(standings.len(), ids.len());
+        prop_assert!(standings.iter().any(|s| s.rank == 1));
+        for x in &standings {
+            for y in &standings {
+                if x.total > y.total {
+                    prop_assert!(x.rank <= y.rank);
+                }
+                if x.total == y.total {
+                    prop_assert_eq!(x.rank, y.rank);
+                }
+            }
+        }
+        let rank_one: Vec<TeamId> = standings.iter().filter(|s| s.rank == 1).map(|s| s.team).collect();
+        prop_assert_eq!(game.winners(), rank_one);
     }
 
     #[test]

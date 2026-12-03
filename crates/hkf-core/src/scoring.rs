@@ -39,6 +39,7 @@ impl RoundEntry {
 
 /// One book's line in the breakdown: either a value or an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// `status`, not `kind`, on purpose: avoids a clash if `BookValue` gains a `kind` field.
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum BookLine {
     Valid(BookValue),
