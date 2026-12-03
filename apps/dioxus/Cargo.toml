@@ -1,0 +1,22 @@
+[package]
+name = "hkf-dioxus"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Hand & Foot / Hand, Knee & Foot scorer: Dioxus desktop app"
+
+[[bin]]
+name = "hand-knee-foot"
+path = "src/main.rs"
+
+[dependencies]
+hkf-core = { path = "../../crates/hkf-core" }
+dioxus = { version = "=0.7.10", features = ["desktop", "router"] }
+base64 = "0.22"
+chrono = "0.4"
+# Already in the tree through dioxus-desktop; used for toast timers.
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+dioxus-ssr = "=0.7.10"
+tempfile = "3"
