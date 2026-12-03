@@ -7,6 +7,8 @@ pub mod components;
 pub mod model;
 pub mod routes;
 pub mod screens;
+#[cfg(test)]
+mod snapshots;
 pub mod state;
 #[cfg(test)]
 pub(crate) mod testing;
