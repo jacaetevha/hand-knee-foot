@@ -10,6 +10,8 @@ pub type Points = i64;
 pub mod cards;
 pub mod error;
 pub mod ids;
+pub mod presets;
+pub mod rules;
 
 /// `n` cards worth `value` each, saturating.
 pub(crate) fn pts(n: u32, value: i32) -> Points {

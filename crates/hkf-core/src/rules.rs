@@ -1,0 +1,310 @@
+//! The data-driven rule model. A preset is a saved `RuleSet`.
+
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::cards::{CardValues, Rank};
+use crate::error::RulesError;
+use crate::ids::{BookTypeId, PresetId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Pile {
+    Hand,
+    Knee,
+    Foot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundRule {
+    pub meld_minimum: u32,
+    /// Optional rounds must come after every required round.
+    pub optional: bool,
+}
+
+/// Signed points per red 3: `laid_down` is normally positive, `caught` negative.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedThree {
+    pub laid_down: i32,
+    pub caught: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BookKind {
+    /// Naturals only.
+    Clean,
+    /// Naturals plus up to `max_wilds_in_dirty` wild cards.
+    Dirty,
+    /// Wild cards only.
+    Wild,
+    /// A book of a specific rank (e.g. 5s or 7s) with its own value.
+    Special,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BookType {
+    pub id: BookTypeId,
+    pub label: String,
+    /// Display hint for the UI, e.g. "red", "black", "gold".
+    pub color: String,
+    /// The book bonus (the cards in the book are counted on top of it).
+    pub points: i32,
+    pub kind: BookKind,
+    /// Only meaningful for `Special`: may the book contain wild cards?
+    pub allow_wilds: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpecialRank {
+    pub rank: Rank,
+    pub book_type: BookTypeId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequiredBook {
+    pub book_type: BookTypeId,
+    pub count: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleSet {
+    pub id: PresetId,
+    pub name: String,
+    /// Built-ins are read-only; `duplicate` makes an editable copy.
+    pub builtin: bool,
+    pub rounds: Vec<RoundRule>,
+    pub piles: Vec<Pile>,
+    pub card_values: CardValues,
+    pub red_three: RedThree,
+    pub book_size: u8,
+    pub max_wilds_in_dirty: u8,
+    pub book_types: Vec<BookType>,
+    pub special_ranks: Vec<SpecialRank>,
+    /// "Making book": books needed before a team may go out. Empty = none.
+    pub required_books: Vec<RequiredBook>,
+    pub going_out_bonus: i32,
+    pub going_down_first_bonus: i32,
+    /// Play-rule reminders shown in the UI (not enforced).
+    pub notes: String,
+}
+
+impl RuleSet {
+    /// Check every invariant in spec §3.1.
+    pub fn validate(&self) -> Result<(), RulesError> {
+        if self.name.trim().is_empty() {
+            return Err(RulesError::EmptyName);
+        }
+        if self.rounds.is_empty() {
+            return Err(RulesError::NoRounds);
+        }
+        if self.rounds[0].optional {
+            return Err(RulesError::FirstRoundOptional);
+        }
+        let mut seen_optional = false;
+        for (i, round) in self.rounds.iter().enumerate() {
+            if round.optional {
+                seen_optional = true;
+            } else if seen_optional {
+                return Err(RulesError::OptionalBeforeRequired(i + 1));
+            }
+        }
+        if self.piles.is_empty() {
+            return Err(RulesError::NoPiles);
+        }
+        if self.book_size < 3 {
+            return Err(RulesError::BookSizeTooSmall);
+        }
+        if self.max_wilds_in_dirty >= self.book_size {
+            return Err(RulesError::TooManyWildsAllowed);
+        }
+
+        let mut ids = HashSet::new();
+        for book in &self.book_types {
+            if !ids.insert(&book.id) {
+                return Err(RulesError::DuplicateBookType(book.id.to_string()));
+            }
+        }
+        for kind in [BookKind::Clean, BookKind::Dirty] {
+            let found = self.book_types.iter().filter(|b| b.kind == kind).count();
+            if found != 1 {
+                return Err(RulesError::WrongKindCount {
+                    kind: format!("{kind:?}").to_lowercase(),
+                    found,
+                });
+            }
+        }
+        if self
+            .book_types
+            .iter()
+            .filter(|b| b.kind == BookKind::Wild)
+            .count()
+            > 1
+        {
+            return Err(RulesError::MultipleWild);
+        }
+
+        let mut ranks = HashSet::new();
+        for special in &self.special_ranks {
+            let is_special = self
+                .book_type(&special.book_type)
+                .is_some_and(|b| b.kind == BookKind::Special);
+            if !is_special {
+                return Err(RulesError::SpecialRankNotSpecial {
+                    rank: special.rank.label().to_string(),
+                    book_type: special.book_type.to_string(),
+                });
+            }
+            if !ranks.insert(special.rank) {
+                return Err(RulesError::DuplicateSpecialRank(
+                    special.rank.label().to_string(),
+                ));
+            }
+        }
+        for required in &self.required_books {
+            if self.book_type(&required.book_type).is_none() {
+                return Err(RulesError::UnknownRequiredBook(
+                    required.book_type.to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn book_type(&self, id: &BookTypeId) -> Option<&BookType> {
+        self.book_types.iter().find(|b| &b.id == id)
+    }
+
+    pub fn book_type_of_kind(&self, kind: BookKind) -> Option<&BookType> {
+        self.book_types.iter().find(|b| b.kind == kind)
+    }
+
+    /// The special book type for `rank`, if the rules have one.
+    pub fn special_type_for(&self, rank: Rank) -> Option<&BookType> {
+        self.special_ranks
+            .iter()
+            .find(|s| s.rank == rank)
+            .and_then(|s| self.book_type(&s.book_type))
+            .filter(|b| b.kind == BookKind::Special)
+    }
+
+    pub fn required_round_count(&self) -> usize {
+        self.rounds.iter().filter(|r| !r.optional).count()
+    }
+
+    /// An editable copy with a new id.
+    pub fn duplicate(&self, name: impl Into<String>) -> RuleSet {
+        RuleSet {
+            id: PresetId::new(Uuid::new_v4().to_string()),
+            name: name.into(),
+            builtin: false,
+            ..self.clone()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::presets::{hand_and_foot, hand_knee_and_foot};
+
+    #[test]
+    fn builtins_are_valid() {
+        hand_and_foot().validate().unwrap();
+        hand_knee_and_foot().validate().unwrap();
+    }
+
+    #[test]
+    fn needs_rounds() {
+        let mut r = hand_and_foot();
+        r.rounds.clear();
+        assert_eq!(r.validate(), Err(RulesError::NoRounds));
+    }
+
+    #[test]
+    fn first_round_cannot_be_optional() {
+        let mut r = hand_and_foot();
+        r.rounds[0].optional = true;
+        assert_eq!(r.validate(), Err(RulesError::FirstRoundOptional));
+    }
+
+    #[test]
+    fn optional_rounds_must_be_trailing() {
+        let mut r = hand_knee_and_foot();
+        r.rounds[2].optional = true; // round 4 is still required
+        assert_eq!(r.validate(), Err(RulesError::OptionalBeforeRequired(4)));
+    }
+
+    #[test]
+    fn book_size_and_wild_limit() {
+        let mut r = hand_and_foot();
+        r.book_size = 2;
+        assert_eq!(r.validate(), Err(RulesError::BookSizeTooSmall));
+        let mut r = hand_and_foot();
+        r.max_wilds_in_dirty = 7;
+        assert_eq!(r.validate(), Err(RulesError::TooManyWildsAllowed));
+    }
+
+    #[test]
+    fn needs_exactly_one_clean_and_dirty() {
+        let mut r = hand_and_foot();
+        r.book_types.retain(|b| b.kind != BookKind::Dirty);
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::WrongKindCount {
+                kind: "dirty".into(),
+                found: 0
+            })
+        );
+    }
+
+    #[test]
+    fn special_rank_must_point_at_special_type() {
+        let mut r = hand_knee_and_foot();
+        r.special_ranks[0].book_type = BookTypeId::new("clean");
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::SpecialRankNotSpecial {
+                rank: "5".into(),
+                book_type: "clean".into()
+            })
+        );
+    }
+
+    #[test]
+    fn required_book_must_exist() {
+        let mut r = hand_and_foot();
+        r.required_books.push(RequiredBook {
+            book_type: BookTypeId::new("bogus"),
+            count: 1,
+        });
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::UnknownRequiredBook("bogus".into()))
+        );
+    }
+
+    #[test]
+    fn lookups() {
+        let hkf = hand_knee_and_foot();
+        assert_eq!(hkf.required_round_count(), 4);
+        assert_eq!(hkf.rounds.len(), 5);
+        assert_eq!(
+            hkf.special_type_for(Rank::Five).unwrap().id.as_str(),
+            "fives"
+        );
+        assert_eq!(hkf.book_type_of_kind(BookKind::Wild).unwrap().points, 1500);
+        let hf = hand_and_foot();
+        assert!(hf.special_type_for(Rank::Five).is_none());
+        assert!(hf.book_type_of_kind(BookKind::Wild).is_none());
+    }
+
+    #[test]
+    fn duplicate_makes_an_editable_copy() {
+        let copy = hand_knee_and_foot().duplicate("Grandma's rules");
+        assert!(!copy.builtin);
+        assert_eq!(copy.name, "Grandma's rules");
+        assert_ne!(copy.id, hand_knee_and_foot().id);
+        assert_eq!(copy.book_types, hand_knee_and_foot().book_types);
+    }
+}
