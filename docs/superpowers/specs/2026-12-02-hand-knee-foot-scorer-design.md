@@ -421,7 +421,10 @@ Still open:
      counter, Round summary and winner; Midnight felt; conflict dialog.
    - **2b, the rest:** History, Players & Stats, the Rules editor (with `RuleSet::validate_all`
      and the structured `BookError` from the known follow-ups), the Themes manager, Settings.
-3. Tauri app on top of the same core.
+3. Tauri app on top of the same core, in two plans (design in §13):
+   - **3a, playable scorer:** the shared `hkf-app` crate, `ts-rs` bindings, the command layer,
+     and the same screens as 2a.
+   - **3b, the rest:** the same screens as 2b, plus CI for both apps.
 
 Each phase gets its own implementation plan.
 
@@ -440,3 +443,53 @@ Each phase gets its own implementation plan.
 - **Tauri:** integration tests for the command layer (error mapping, round trip through the store).
 - **UIs:** a manual smoke checklist per platform; a CI workflow (GitHub Actions) that builds both
   apps and runs all tests on macOS, Linux, and Windows.
+
+## 13. Tauri app design (phase 3)
+
+Decided when phase 3 started (2026-12-03), after both Dioxus plans shipped.
+
+- **Shared app logic: `crates/hkf-app`.** The UI-independent Rust that the Dioxus app grew in
+  `apps/dioxus/src/model/` and that the Tauri app needs as well moves there: `format`, `history`,
+  `stats`, `players` (`RosterSession`), `session` (`GameSession`, `SessionError` and the game
+  helpers) and, in 3b, the read-only parts of `rules_form` (`summary`, `kind_label`). It depends
+  only on `hkf-core` (and its dependencies). `apps/dioxus/src/model/mod.rs` re-exports the moved
+  modules, so Dioxus code keeps its `crate::model::…` paths. Form-state helpers that only drive a
+  Dioxus widget (`round_draft`, `setup`, `counter`, the rule-editing half of `rules_form`) stay in
+  the Dioxus app; the Svelte frontend has its own equivalents in TypeScript, and both send the
+  result to the same core functions.
+- **Types:** `ts-rs` behind a `ts` feature on `hkf-core` and `hkf-app` (and always on in
+  `hkf-tauri`). Bindings are written to `apps/tauri/src/lib/bindings/` and committed; a check
+  fails when they are stale. `Points`/`i64` map to `number`.
+- **Backend: `apps/tauri/src-tauri` (crate `hkf-tauri`, a workspace member).** Tauri 2 (2.13).
+  Thin `#[tauri::command]` functions over `hkf-core`/`hkf-app`; managed state is the `Store` and
+  the `RosterSession` (behind a `Mutex`). Commands are plain functions of
+  (state, arguments) so integration tests call them directly against a temp store, without a
+  window.
+- **Games: the frontend holds the copy and its revision** (spec §9). `load_game(id)` returns
+  `Loaded<Game>`. `change_game(game, revision, change)` applies one `GameChange`
+  (`RecordRound`, `EditRound`, `Finish`, … one variant per mutation the Dioxus screens make)
+  through the core, saves with the revision and returns the new `Loaded<Game>`. A conflict or
+  delete comes back as an error whose `details` carry the changed game, so the conflict dialog
+  can Overwrite (`overwrite_game`) or Reload (`load_game`). Scoring never runs in TypeScript:
+  `preview_round(rules, entries)` returns the live scores and validation issues, and
+  `count_points` serves the card counter.
+- **Errors:** every command returns `Result<T, CommandError>`, serialized as
+  `{ kind, message, details }`. `kind` is a snake_case code (`conflict`, `deleted`, `not_found`,
+  `validation`, `rules`, `roster`, `game`, `theme`, `unsupported_schema`, `builtin_read_only`,
+  `store`); `message` is the `Display` text (so the frontend never re-implements English);
+  `details` is optional structured data (validation issues; rules problems as
+  `{ field, message }`; the pending game for `conflict`/`deleted`).
+- **Frontend: `apps/tauri/` — Svelte 5 (runes) + TypeScript 6 + Vite 8**, no SvelteKit. A small
+  hash router (no dependency). Screens copy the Dioxus app's markup, class names and wording, so
+  `shared/theme/base.css` (imported by Vite from `shared/theme/`) styles both apps identically,
+  and the Dioxus screen is the reference for behaviour. Fonts are the same bundled woff2 files.
+  Unit and component tests use Vitest + jsdom + `@testing-library/svelte`, with Tauri's
+  `mockIPC` standing in for the backend.
+- **CSP** in `tauri.conf.json`, equivalent to the Dioxus one (no remote hosts; Tauri adds its
+  own IPC and asset sources).
+- **Live check:** like the Dioxus `live_check` example, a `live-check` cargo feature makes the
+  app run a script in the real window, report fonts, CSP violations and a click-through, and exit.
+- **Toolchain:** npm (lockfile committed); the Tauri CLI is an npm dev dependency
+  (`@tauri-apps/cli`), not a `cargo install`. `cargo build` of `hkf-tauri` needs the built
+  frontend (`npm run build` in `apps/tauri`) because Tauri embeds it.
+
