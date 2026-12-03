@@ -17,6 +17,7 @@ pub mod roster;
 pub mod rules;
 pub mod scoring;
 pub mod stats;
+pub mod store;
 pub mod theme;
 pub mod validate;
 
