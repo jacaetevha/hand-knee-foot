@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use chrono::Utc;
 use dioxus::prelude::*;
-use hkf_core::book::{BookEntry, BookFace};
+use hkf_core::book::{BookEntry, BookFace, BookField};
 use hkf_core::cards::Rank;
 use hkf_core::error::{GameError, ValidationIssue};
 use hkf_core::ids::GameId;
@@ -372,20 +372,28 @@ fn BookRow(
             "—".to_string(),
         ),
     };
+    // Outline the control to fix: the face, or the 2s / Jokers steppers.
+    let (face_class, wilds_class) = match &line {
+        BookLine::Invalid { error } if error.field() == BookField::Face => {
+            ("face needs-fix", "wilds")
+        }
+        BookLine::Invalid { .. } => ("face", "wilds needs-fix"),
+        BookLine::Valid(_) => ("face", "wilds"),
+    };
     let message = problem.or(match line {
-        BookLine::Invalid { error } => Some(error),
+        BookLine::Invalid { error } => Some(error.to_string()),
         BookLine::Valid(_) => None,
     });
 
     rsx! {
         div { class: "{class}",
-            div { class: "face", "{face}" }
+            div { class: "{face_class}", "{face}" }
             div { class: "stack",
                 div { class: "kind", "{label}" }
                 if book.face == BookFace::Wild {
                     // A wild book is all wild cards: pick the jokers and the
                     // rest are 2s, so the book always stays full.
-                    div { class: "wilds",
+                    div { class: "{wilds_class}",
                         span { "Jokers " Stepper {
                             value: u32::from(book.jokers),
                             max: book_size,
@@ -399,7 +407,7 @@ fn BookRow(
                         span { class: "faint", "2s: {book.twos}" }
                     }
                 } else {
-                    div { class: "wilds",
+                    div { class: "{wilds_class}",
                         span { "2s " Stepper {
                             value: u32::from(book.twos),
                             max: book_size,
@@ -458,5 +466,33 @@ mod tests {
         let game = saved_game(&store, hand_and_foot());
         let html = render_route(&store, &format!("/game/{}/round/3", game.id));
         assert!(html.contains("can't be scored"), "{html}");
+    }
+
+    #[test]
+    fn an_invalid_book_outlines_the_control_to_fix() {
+        use dioxus::prelude::*;
+        use hkf_core::book::{BookEntry, evaluate_book};
+        use hkf_core::cards::Rank;
+        use hkf_core::scoring::BookLine;
+
+        fn root() -> Element {
+            let book = BookEntry::dirty(Rank::King, 3, 1);
+            let error = evaluate_book(&hand_and_foot(), &book).unwrap_err();
+            rsx! {
+                super::BookRow {
+                    kind: None,
+                    book,
+                    line: BookLine::Invalid { error },
+                    problem: None,
+                    book_size: 7,
+                    on_change: |_| {},
+                    on_remove: |_| {},
+                }
+            }
+        }
+        let html = crate::testing::render(root);
+        assert!(html.contains(r#"class="wilds needs-fix""#), "{html}");
+        assert!(html.contains(r#"class="face""#), "{html}");
+        assert!(html.contains("at most 3 wild cards"), "{html}");
     }
 }

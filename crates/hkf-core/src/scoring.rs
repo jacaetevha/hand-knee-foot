@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::book::{BookEntry, BookValue, evaluate_book};
+use crate::book::{BookEntry, BookError, BookValue, evaluate_book};
 use crate::ids::TeamId;
 use crate::rules::RuleSet;
 use crate::{Points, pts};
@@ -43,7 +43,7 @@ impl RoundEntry {
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum BookLine {
     Valid(BookValue),
-    Invalid { error: String },
+    Invalid { error: BookError },
 }
 
 impl BookLine {

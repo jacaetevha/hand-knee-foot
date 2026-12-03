@@ -80,8 +80,12 @@ pub fn validate_round(
 
     for entry in entries {
         for (index, book) in entry.books.iter().enumerate() {
-            if let Err(message) = evaluate_book(rules, book) {
-                issues.push(issue(Some(entry.team), Field::Book { index }, message));
+            if let Err(error) = evaluate_book(rules, book) {
+                issues.push(issue(
+                    Some(entry.team),
+                    Field::Book { index },
+                    error.to_string(),
+                ));
             }
         }
         if entry.went_out {

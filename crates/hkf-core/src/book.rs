@@ -1,6 +1,7 @@
 //! Books entered by face: the app derives the type and sums the card values.
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::cards::Rank;
 use crate::ids::BookTypeId;
@@ -62,50 +63,90 @@ pub struct BookValue {
     pub total: Points,
 }
 
-/// Derive a book's type and value (spec §4.2). `Err` holds a human-readable reason.
-pub fn evaluate_book(rules: &RuleSet, book: &BookEntry) -> Result<BookValue, String> {
+/// Why a book is not valid. `field` says which control to highlight.
+// Tagged `code`, not `kind`: `NoBookOfKind` has a `kind` field.
+#[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub enum BookError {
+    #[error("these rules have no wild-card book")]
+    NoWildBook,
+    /// Only reachable with rules that fail `RuleSet::validate`.
+    #[error("these rules have no {} book", .kind.label())]
+    NoBookOfKind { kind: BookKind },
+    #[error("a wild-card book needs exactly {needed} wild cards (has {found})")]
+    WrongWildCount { needed: u32, found: u32 },
+    #[error("a {r} book needs at least one natural {r}", r = .rank.label())]
+    NoNatural { rank: Rank },
+    #[error("a {label} book cannot contain wild cards")]
+    WildsNotAllowed { label: String },
+    #[error("a book may contain at most {max} wild cards")]
+    TooManyWilds { max: u32 },
+}
+
+/// The part of a book entry a `BookError` is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BookField {
+    /// The rank or Wild chosen for the book.
+    Face,
+    /// The 2s and Jokers counts.
+    Wilds,
+}
+
+impl BookError {
+    pub fn field(&self) -> BookField {
+        match self {
+            BookError::NoWildBook | BookError::NoBookOfKind { .. } => BookField::Face,
+            BookError::WrongWildCount { .. }
+            | BookError::NoNatural { .. }
+            | BookError::WildsNotAllowed { .. }
+            | BookError::TooManyWilds { .. } => BookField::Wilds,
+        }
+    }
+}
+
+/// Derive a book's type and value (spec §4.2).
+pub fn evaluate_book(rules: &RuleSet, book: &BookEntry) -> Result<BookValue, BookError> {
     let size = u32::from(rules.book_size);
     let max_wilds = u32::from(rules.max_wilds_in_dirty);
     let wilds = book.wilds();
+    let of_kind = |kind| {
+        rules
+            .book_type_of_kind(kind)
+            .ok_or(BookError::NoBookOfKind { kind })
+    };
 
     let (book_type, naturals, rank_value) = match book.face {
         BookFace::Wild => {
             let book_type = rules
                 .book_type_of_kind(BookKind::Wild)
-                .ok_or("these rules have no wild-card book")?;
+                .ok_or(BookError::NoWildBook)?;
             if wilds != size {
-                return Err(format!(
-                    "a wild-card book needs exactly {size} wild cards (has {wilds})"
-                ));
+                return Err(BookError::WrongWildCount {
+                    needed: size,
+                    found: wilds,
+                });
             }
             (book_type, 0, 0)
         }
         BookFace::Rank(rank) => {
             if wilds >= size {
-                return Err(format!(
-                    "a {r} book needs at least one natural {r}",
-                    r = rank.label()
-                ));
+                return Err(BookError::NoNatural { rank });
             }
             let book_type = if let Some(special) = rules.special_type_for(rank) {
                 if wilds > 0 && !special.allow_wilds {
-                    return Err(format!(
-                        "a {} book cannot contain wild cards",
-                        special.label
-                    ));
+                    return Err(BookError::WildsNotAllowed {
+                        label: special.label.clone(),
+                    });
                 }
                 special
             } else if wilds == 0 {
-                rules
-                    .book_type_of_kind(BookKind::Clean)
-                    .ok_or("these rules have no clean book")?
+                of_kind(BookKind::Clean)?
             } else {
-                rules
-                    .book_type_of_kind(BookKind::Dirty)
-                    .ok_or("these rules have no dirty book")?
+                of_kind(BookKind::Dirty)?
             };
             if wilds > max_wilds {
-                return Err(format!("a book may contain at most {max_wilds} wild cards"));
+                return Err(BookError::TooManyWilds { max: max_wilds });
             }
             (book_type, size - wilds, rules.card_values.rank_value(rank))
         }
@@ -135,6 +176,15 @@ mod tests {
     }
 
     #[test]
+    fn book_errors_serialize_with_a_code() {
+        let json = serde_json::to_value(BookError::TooManyWilds { max: 3 }).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "code": "too_many_wilds", "max": 3 })
+        );
+    }
+
+    #[test]
     fn clean_books() {
         let hf = hand_and_foot();
         assert_eq!(total(&hf, BookEntry::clean(Rank::Eight)), 570); // 500 + 7×10
@@ -157,21 +207,32 @@ mod tests {
     #[test]
     fn dirty_wild_limit() {
         let err = evaluate_book(&hand_and_foot(), &BookEntry::dirty(Rank::King, 3, 1)).unwrap_err();
-        assert!(err.contains("at most 3"), "{err}");
+        assert_eq!(err, BookError::TooManyWilds { max: 3 });
+        assert_eq!(err.field(), BookField::Wilds);
+        assert_eq!(err.to_string(), "a book may contain at most 3 wild cards");
     }
 
     #[test]
     fn rank_book_needs_a_natural() {
         let err = evaluate_book(&hand_and_foot(), &BookEntry::dirty(Rank::King, 4, 3)).unwrap_err();
-        assert!(err.contains("natural"), "{err}");
+        assert_eq!(err, BookError::NoNatural { rank: Rank::King });
+        assert_eq!(err.to_string(), "a K book needs at least one natural K");
     }
 
     #[test]
     fn wild_books() {
         let hkf = hand_knee_and_foot();
         assert_eq!(total(&hkf, BookEntry::wild(4, 3)), 1730); // 1500 + 80 + 150
-        assert!(evaluate_book(&hkf, &BookEntry::wild(4, 2)).is_err());
-        assert!(evaluate_book(&hand_and_foot(), &BookEntry::wild(4, 3)).is_err());
+        assert_eq!(
+            evaluate_book(&hkf, &BookEntry::wild(4, 2)),
+            Err(BookError::WrongWildCount {
+                needed: 7,
+                found: 6
+            })
+        );
+        let err = evaluate_book(&hand_and_foot(), &BookEntry::wild(4, 3)).unwrap_err();
+        assert_eq!(err, BookError::NoWildBook);
+        assert_eq!(err.field(), BookField::Face);
     }
 
     #[test]
@@ -181,7 +242,8 @@ mod tests {
         assert_eq!((v.book_type.as_str(), v.total), ("sevens", 1035));
         assert_eq!(total(&hkf, BookEntry::clean(Rank::Five)), 1035);
         let err = evaluate_book(&hkf, &BookEntry::dirty(Rank::Five, 1, 0)).unwrap_err();
-        assert!(err.contains("cannot contain wild"), "{err}");
+        assert_eq!(err.to_string(), "a 5s book cannot contain wild cards");
+        assert_eq!(err.field(), BookField::Wilds);
         // In Hand & Foot a 7s book is just a clean book.
         assert_eq!(total(&hand_and_foot(), BookEntry::clean(Rank::Seven)), 535);
     }

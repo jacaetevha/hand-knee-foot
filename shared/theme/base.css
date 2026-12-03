@@ -270,6 +270,9 @@ table.rounds tfoot td { font-weight: 700; border-bottom: none; }
 .book .wilds { display: flex; gap: var(--space-3); flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-muted); }
 .book .value { text-align: right; font-variant-numeric: tabular-nums; }
 .book .kind { font-size: var(--text-xs); color: var(--text-muted); }
+/* The control a book error points at. */
+.book .face.needs-fix { outline: 2px solid var(--danger); outline-offset: 2px; }
+.book .wilds.needs-fix .stepper { border-color: var(--danger); }
 
 .counter-panel { border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .counter-grid { display: grid; gap: var(--space-2) var(--space-4); align-items: center; }
