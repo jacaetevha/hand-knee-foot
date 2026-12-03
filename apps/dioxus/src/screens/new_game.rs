@@ -131,7 +131,7 @@ pub fn NewGame() -> Element {
                 p { class: "muted", "Type to find someone, or add a new player right here." }
                 div { class: "columns",
                     for (team_index , team) in current.teams.iter().enumerate() {
-                        div { key: "{team_index}", class: "stack",
+                        div { key: "{team.key}", class: "stack",
                             div { class: "stepper-row",
                                 input {
                                     "aria-label": "Team {team_index + 1} name",
@@ -160,7 +160,7 @@ pub fn NewGame() -> Element {
                             }
                             for (seat_index , seat) in team.seats.iter().enumerate() {
                                 PlayerPicker {
-                                    key: "{team_index}-{seat_index}",
+                                    key: "{team.key}-{seat_index}",
                                     label: if individuals { format!("Player {}", team_index + 1) } else { format!("Team {} player {}", team_index + 1, seat_index + 1) },
                                     selected: *seat,
                                     taken: seated.clone(),

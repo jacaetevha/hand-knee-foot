@@ -23,6 +23,10 @@ pub const MAX_PER_TEAM: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeamDraft {
+    /// Stable for the life of the draft, unlike the team's position: the UI
+    /// keys each team's inputs by it, so removing a team never moves what
+    /// was typed into another team's boxes.
+    pub key: u64,
     /// Optional; blank means "use the players' names".
     pub name: String,
     pub seats: Vec<Option<PlayerId>>,
@@ -32,6 +36,7 @@ pub struct TeamDraft {
 pub struct NewGameDraft {
     pub preset: Option<PresetId>,
     pub teams: Vec<TeamDraft>,
+    next_key: u64,
 }
 
 impl NewGameDraft {
@@ -39,6 +44,7 @@ impl NewGameDraft {
         let mut draft = Self {
             preset: None,
             teams: Vec::new(),
+            next_key: 0,
         };
         draft.set_layout(teams, per_team);
         draft
@@ -59,14 +65,22 @@ impl NewGameDraft {
         self.teams.iter().all(|t| t.seats.len() == 1)
     }
 
+    /// A team with `seats` empty seats and a key never used before.
+    fn new_team(&mut self, seats: usize) -> TeamDraft {
+        self.next_key += 1;
+        TeamDraft {
+            key: self.next_key,
+            name: String::new(),
+            seats: vec![None; seats],
+        }
+    }
+
     /// Add a team with as many seats as the last one. Up to `MAX_TEAMS`.
     pub fn add_team(&mut self) {
         if self.teams.len() < MAX_TEAMS {
             let seats = self.teams.last().map_or(1, |t| t.seats.len());
-            self.teams.push(TeamDraft {
-                name: String::new(),
-                seats: vec![None; seats],
-            });
+            let team = self.new_team(seats);
+            self.teams.push(team);
         }
     }
 
@@ -88,10 +102,11 @@ impl NewGameDraft {
     pub fn set_layout(&mut self, teams: usize, per_team: usize) {
         let teams = teams.clamp(2, MAX_TEAMS);
         let per_team = per_team.clamp(1, MAX_PER_TEAM);
-        self.teams.resize_with(teams, || TeamDraft {
-            name: String::new(),
-            seats: Vec::new(),
-        });
+        self.teams.truncate(teams);
+        while self.teams.len() < teams {
+            let team = self.new_team(per_team);
+            self.teams.push(team);
+        }
         for team in &mut self.teams {
             team.seats.resize(per_team, None);
         }
@@ -230,6 +245,24 @@ mod tests {
         let mut two = NewGameDraft::new(2, 1);
         two.remove_team(0); // at least two teams stay
         assert_eq!(two.teams.len(), 2);
+    }
+
+    #[test]
+    fn team_keys_are_unique_and_survive_removing_a_team() {
+        let mut draft = NewGameDraft::new(3, 1);
+        let keys: Vec<u64> = draft.teams.iter().map(|t| t.key).collect();
+        draft.remove_team(0);
+        assert_eq!(
+            draft.teams.iter().map(|t| t.key).collect::<Vec<_>>(),
+            keys[1..]
+        );
+        draft.add_team();
+        draft.set_layout(4, 2);
+        let mut all: Vec<u64> = draft.teams.iter().map(|t| t.key).collect();
+        all.sort_unstable();
+        all.dedup();
+        assert_eq!(all.len(), 4, "keys never repeat: {all:?}");
+        assert!(!keys[1..].iter().any(|k| *k == draft.teams[2].key));
     }
 
     #[test]
