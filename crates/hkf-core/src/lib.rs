@@ -13,6 +13,7 @@ pub mod error;
 pub mod game;
 pub mod ids;
 pub mod presets;
+pub mod roster;
 pub mod rules;
 pub mod scoring;
 pub mod validate;
