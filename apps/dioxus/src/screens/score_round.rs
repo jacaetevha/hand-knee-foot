@@ -1,11 +1,462 @@
-//! Placeholder until Task 11.
+//! Score Round: one column per team (spec §8.4). The core scores and
+//! validates every keystroke; Save stays disabled until the round is valid.
 
+use std::cmp::Ordering;
+
+use chrono::Utc;
 use dioxus::prelude::*;
+use hkf_core::book::{BookEntry, BookFace};
+use hkf_core::cards::Rank;
+use hkf_core::error::{GameError, ValidationIssue};
 use hkf_core::ids::GameId;
+use hkf_core::rules::{BookKind, RuleSet};
+use hkf_core::scoring::{BookLine, RoundEntry, RoundScore};
+
+use crate::app::Route;
+use crate::components::card_counter::CountedPoints;
+use crate::components::inputs::Stepper;
+use crate::model::counter::pile_label;
+use crate::model::format;
+use crate::model::round_draft::{RoundDraft, book_issue, issues_for};
+use crate::model::session::team_label;
+use crate::screens::{ConflictResolver, LoadFailed, use_game};
+use crate::state::use_app;
 
 #[component]
 pub fn ScoreRound(id: GameId, index: usize) -> Element {
+    let app = use_app();
+    let nav = use_navigator();
+    let handle = use_game(id);
+    // Hooks first, before any early return (hook order must not change).
+    let draft = use_signal(move || match &*handle.session.peek() {
+        Ok(session) => {
+            let teams = session.game.team_ids();
+            match session.game.rounds.get(index) {
+                Some(round) => RoundDraft::from_entries(&teams, &round.entries),
+                None => RoundDraft::new(&teams),
+            }
+        }
+        Err(_) => RoundDraft::new(&[]),
+    });
+    // What the form started as (to warn before Cancel throws changes away),
+    // and whether we opened it to record a new round (vs. edit an old one).
+    let initial = use_hook(move || draft.peek().clone());
+    let opened_new = use_hook(move || match &*handle.session.peek() {
+        Ok(session) => index >= session.game.rounds.len(),
+        Err(_) => false,
+    });
+    let mut confirm_cancel = use_signal(|| false);
+
+    let game = match &*handle.session.read() {
+        Ok(session) => session.game.clone(),
+        Err(message) => return rsx! { LoadFailed { message: message.clone() } },
+    };
+    let editing = index < game.rounds.len();
+    let teams = game.team_ids();
+
+    if !editing && (index > game.rounds.len() || game.is_finished()) {
+        return rsx! {
+            main { class: "page",
+                div { class: "card",
+                    h2 { "Round {index + 1} can't be scored" }
+                    p { class: "muted", "It isn't the next round of this game." }
+                    Link { class: "button primary", to: Route::Scoreboard { id }, "Back to the scoreboard" }
+                }
+            }
+        };
+    }
+
+    let rules = game.rules.clone();
+    let round_rule = rules.rounds.get(index).copied();
+    let scores = draft.read().scores(&rules);
+    let issues = draft.read().issues(&rules, &teams);
+    let general: Vec<ValidationIssue> = issues
+        .iter()
+        .filter(|i| i.team.is_none())
+        .cloned()
+        .collect();
+    let can_save = issues.is_empty();
+    let dirty = *draft.read() != initial;
+    let roster = app.roster.read().roster.clone();
+
+    let after_save = move || {
+        if opened_new {
+            nav.push(Route::RoundSummary { id, index });
+        } else {
+            nav.push(Route::Scoreboard { id });
+        }
+    };
+    let save = move |_| {
+        let entries = draft.read().entries.clone();
+        // Decide record vs. edit from the game as it is now, not as it was
+        // when the screen rendered: a second click (or a reload after a
+        // conflict) then edits round `index` instead of adding another round.
+        let saved = handle.apply(app, move |g| match index.cmp(&g.rounds.len()) {
+            Ordering::Less => g.edit_round(index, entries, Utc::now()),
+            Ordering::Equal => g.record_round(entries, Utc::now()),
+            Ordering::Greater => Err(GameError::RoundNotFound(index)),
+        });
+        if saved {
+            after_save();
+        }
+    };
+    // "Reload theirs" keeps what was typed here, unless the round we were
+    // recording now exists (someone else recorded it): then saving would
+    // overwrite their round, so go back to the scoreboard instead.
+    let mut toasts = app;
+    let mut reloaded = move || {
+        let taken = match &*handle.session.peek() {
+            Ok(session) => opened_new && index < session.game.rounds.len(),
+            Err(_) => true,
+        };
+        if taken {
+            toasts.error(format!(
+                "Round {} was recorded somewhere else, so your entries weren't saved.",
+                index + 1
+            ));
+            nav.push(Route::Scoreboard { id });
+        } else if opened_new {
+            toasts.info("Your entries are still here. Save again to keep them.");
+        } else {
+            toasts.error(format!(
+                "Round {} may have been changed elsewhere too. Your entries are still here; \
+                 saving replaces their version.",
+                index + 1
+            ));
+        }
+    };
+
     rsx! {
-        main { class: "page", "ScoreRound" }
+        main { class: "page",
+            div { class: "page-header sticky",
+                div { class: "stack",
+                    h1 { if editing { "Edit round {index + 1}" } else { "Score round {index + 1}" } }
+                    div { class: "meta-strip",
+                        span { "{rules.name}" }
+                        if let Some(rule) = round_rule {
+                            span { "Meld minimum " strong { "{format::points(rule.meld_minimum.into())}" } }
+                            if rule.optional { span { class: "tag", "Optional round" } }
+                        }
+                    }
+                }
+                div { class: "row spread",
+                    if confirm_cancel() {
+                        span { class: "muted", "Discard this round's entries?" }
+                        button { class: "danger", onclick: move |_| { nav.push(Route::Scoreboard { id }); }, "Discard" }
+                        button { onclick: move |_| confirm_cancel.set(false), "Keep editing" }
+                    } else {
+                        button {
+                            class: "ghost",
+                            onclick: move |_| {
+                                if dirty {
+                                    confirm_cancel.set(true);
+                                } else {
+                                    nav.push(Route::Scoreboard { id });
+                                }
+                            },
+                            "Cancel"
+                        }
+                    }
+                    button { class: "primary big", disabled: !can_save, onclick: save, "Save round" }
+                }
+            }
+            if !rules.notes.is_empty() {
+                p { class: "muted", "{rules.notes}" }
+            }
+            div { class: "columns",
+                for ((team, entry), score) in game.teams.iter().zip(draft.read().entries.iter().cloned()).zip(scores) {
+                    TeamColumn {
+                        key: "{team.id}",
+                        name: team_label(team, &roster),
+                        entry,
+                        score,
+                        issues: issues_for(&issues, team.id),
+                        rules: rules.clone(),
+                        draft,
+                    }
+                }
+            }
+            if !general.is_empty() {
+                ul { class: "issues",
+                    for issue in general {
+                        li { "{issue.message}" }
+                    }
+                }
+            }
+            ConflictResolver {
+                handle,
+                on_resolved: move |mine: bool| if mine { after_save() } else { reloaded() },
+            }
+        }
+    }
+}
+
+#[component]
+fn TeamColumn(
+    name: String,
+    entry: RoundEntry,
+    score: RoundScore,
+    issues: Vec<ValidationIssue>,
+    rules: RuleSet,
+    draft: Signal<RoundDraft>,
+) -> Element {
+    let team = entry.team;
+    let mut draft = draft;
+    let has_wild_books = rules.book_type_of_kind(BookKind::Wild).is_some();
+    let book_size = u32::from(rules.book_size);
+    let piles: Vec<String> = rules
+        .piles
+        .iter()
+        .map(|p| pile_label(*p).to_string())
+        .collect();
+    let field_issues: Vec<String> = issues
+        .iter()
+        .filter(|i| !matches!(i.field, hkf_core::error::Field::Book { .. }))
+        .map(|i| i.message.clone())
+        .collect();
+    let mut edit = move |change: Box<dyn FnOnce(&mut RoundEntry)>| draft.write().edit(team, change);
+
+    rsx! {
+        section { class: "card team-column",
+            h3 {
+                span { "{name}" }
+                span { class: "subtotal", "{format::signed(score.total)}" }
+            }
+
+            div { class: "stack",
+                strong { "Books" }
+                div { class: "chips",
+                    for rank in Rank::ALL {
+                        button {
+                            class: "chip",
+                            title: "Add a book of {rank.label()}",
+                            onclick: {
+                                let rules = rules.clone();
+                                move |_| draft.write().add_book(&rules, team, BookFace::Rank(rank))
+                            },
+                            "{rank.label()}"
+                        }
+                    }
+                    if has_wild_books {
+                        button {
+                            class: "chip wild",
+                            title: "Add a book of wild cards",
+                            onclick: {
+                                let rules = rules.clone();
+                                move |_| draft.write().add_book(&rules, team, BookFace::Wild)
+                            },
+                            "Wild"
+                        }
+                    }
+                }
+                div { class: "books",
+                    for (book_index, (book, line)) in entry.books.iter().cloned().zip(score.books.iter().cloned()).enumerate() {
+                        BookRow {
+                            key: "{book_index}",
+                            kind: line.value().and_then(|v| rules.book_type(&v.book_type)).map(|t| t.kind),
+                            book,
+                            line,
+                            problem: book_issue(&issues, book_index).map(str::to_string),
+                            book_size,
+                            on_change: move |next: BookEntry| edit(Box::new(move |e| e.books[book_index] = next)),
+                            on_remove: move |_| draft.write().remove_book(team, book_index),
+                        }
+                    }
+                }
+                if !entry.books.is_empty() {
+                    div { class: "stepper-row",
+                        span { class: "muted", "Books" }
+                        strong { class: "num", "{format::points(score.books_total)}" }
+                    }
+                }
+            }
+
+            div { class: "stack",
+                strong { "Red 3s" }
+                div { class: "stepper-row",
+                    span { "Laid down" }
+                    Stepper {
+                        value: u32::from(entry.red_threes_laid),
+                        max: u32::from(u8::MAX),
+                        label: "red 3s laid down",
+                        on_change: move |n: u32| edit(Box::new(move |e| e.red_threes_laid = u8::try_from(n).unwrap_or(u8::MAX))),
+                    }
+                }
+                div { class: "stepper-row",
+                    span { "Caught in hand" }
+                    Stepper {
+                        value: u32::from(entry.red_threes_caught),
+                        max: u32::from(u8::MAX),
+                        label: "red 3s caught",
+                        on_change: move |n: u32| edit(Box::new(move |e| e.red_threes_caught = u8::try_from(n).unwrap_or(u8::MAX))),
+                    }
+                }
+            }
+
+            div { class: "stack",
+                CountedPoints {
+                    label: "Other cards on the table",
+                    value: entry.other_table_points,
+                    values: rules.card_values,
+                    piles: vec!["Table".to_string()],
+                    on_change: move |n| edit(Box::new(move |e| e.other_table_points = n)),
+                }
+                CountedPoints {
+                    label: "Cards left in hand",
+                    value: entry.held_points,
+                    values: rules.card_values,
+                    piles,
+                    on_change: move |n| edit(Box::new(move |e| e.held_points = n)),
+                }
+            }
+
+            div { class: "stack",
+                if rules.going_down_first_bonus != 0 {
+                    label { class: "check",
+                        input {
+                            r#type: "checkbox",
+                            checked: entry.went_down_first,
+                            onchange: move |e| draft.write().set_went_down_first(team, e.checked()),
+                        }
+                        "Went down first ({format::signed(rules.going_down_first_bonus.into())})"
+                    }
+                }
+                label { class: "check",
+                    input {
+                        r#type: "checkbox",
+                        checked: entry.went_out,
+                        onchange: move |e| draft.write().set_went_out(team, e.checked()),
+                    }
+                    "Went out ({format::signed(rules.going_out_bonus.into())})"
+                }
+            }
+
+            if !field_issues.is_empty() {
+                ul { class: "issues",
+                    for message in field_issues {
+                        li { "{message}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn BookRow(
+    kind: Option<BookKind>,
+    book: BookEntry,
+    line: BookLine,
+    problem: Option<String>,
+    book_size: u32,
+    on_change: EventHandler<BookEntry>,
+    on_remove: EventHandler<()>,
+) -> Element {
+    let face = match book.face {
+        BookFace::Rank(rank) => rank.label().to_string(),
+        BookFace::Wild => "★".to_string(),
+    };
+    let (class, label, value) = match &line {
+        BookLine::Valid(v) => {
+            let class = match kind {
+                Some(BookKind::Clean) => "book clean",
+                Some(BookKind::Wild) => "book wild",
+                Some(BookKind::Special) => "book special",
+                _ => "book",
+            };
+            (class, v.label.clone(), format::points(v.total))
+        }
+        BookLine::Invalid { .. } => (
+            "book invalid",
+            "Not a valid book".to_string(),
+            "—".to_string(),
+        ),
+    };
+    let message = problem.or(match line {
+        BookLine::Invalid { error } => Some(error),
+        BookLine::Valid(_) => None,
+    });
+
+    rsx! {
+        div { class: "{class}",
+            div { class: "face", "{face}" }
+            div { class: "stack",
+                div { class: "kind", "{label}" }
+                if book.face == BookFace::Wild {
+                    // A wild book is all wild cards: pick the jokers and the
+                    // rest are 2s, so the book always stays full.
+                    div { class: "wilds",
+                        span { "Jokers " Stepper {
+                            value: u32::from(book.jokers),
+                            max: book_size,
+                            label: "jokers in this wild book",
+                            on_change: move |n: u32| {
+                                let jokers = u8::try_from(n.min(book_size)).unwrap_or(u8::MAX);
+                                let twos = u8::try_from(book_size.saturating_sub(n)).unwrap_or(0);
+                                on_change.call(BookEntry::wild(twos, jokers))
+                            },
+                        } }
+                        span { class: "faint", "2s: {book.twos}" }
+                    }
+                } else {
+                    div { class: "wilds",
+                        span { "2s " Stepper {
+                            value: u32::from(book.twos),
+                            max: book_size,
+                            label: "2s in this book",
+                            on_change: {
+                                let book = book.clone();
+                                move |n: u32| on_change.call(BookEntry { twos: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
+                            },
+                        } }
+                        span { "Jokers " Stepper {
+                            value: u32::from(book.jokers),
+                            max: book_size,
+                            label: "jokers in this book",
+                            on_change: {
+                                let book = book.clone();
+                                move |n: u32| on_change.call(BookEntry { jokers: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
+                            },
+                        } }
+                    }
+                }
+                if let Some(message) = message {
+                    span { class: "error", "{message}" }
+                }
+            }
+            div { class: "stack",
+                span { class: "value num", "{value}" }
+                button { class: "ghost", "aria-label": "Remove this book", onclick: move |_| on_remove.call(()), "✕" }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
+
+    use crate::testing::{render_route, saved_game, temp_store};
+
+    #[test]
+    fn score_round_has_a_column_per_team_and_save_starts_valid() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_knee_and_foot());
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(html.contains("Score round 1"), "{html}");
+        assert!(html.contains("Ann & Bo"), "{html}");
+        assert!(html.contains(">Wild<"), "HKF offers wild books: {html}");
+        assert!(html.contains("Went down first"), "{html}");
+        // An empty round is valid, so Save starts enabled.
+        assert!(html.contains("Save round"), "{html}");
+        assert!(!html.contains(r#"class="primary big" disabled"#), "{html}");
+    }
+
+    #[test]
+    fn score_round_for_a_round_that_isnt_next_says_so() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let html = render_route(&store, &format!("/game/{}/round/3", game.id));
+        assert!(html.contains("can't be scored"), "{html}");
     }
 }
