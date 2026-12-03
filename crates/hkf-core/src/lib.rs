@@ -10,6 +10,7 @@ pub type Points = i64;
 pub mod book;
 pub mod cards;
 pub mod error;
+pub mod game;
 pub mod ids;
 pub mod presets;
 pub mod rules;
