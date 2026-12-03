@@ -18,7 +18,8 @@ pub fn Home() -> Element {
                     "A saved game was unreadable and was set aside as {file}."
                 ));
             }
-            if !listing.newer.is_empty() {
+            if !listing.newer.is_empty() && !*app.warned_newer_games.peek() {
+                app.warned_newer_games.set(true);
                 app.error(format!(
                     "{} saved game(s) are from a newer version of the app and are hidden.",
                     listing.newer.len()

@@ -394,6 +394,13 @@ conflict dialog. Tauri commands map errors to a serializable `{ kind, message, d
 - `evaluate_book` returns a `String` error; a structured `BookError` would let the UI highlight
   the right control.
 - `Game::new` could apply `default_team_name` to blank team names so both apps agree.
+- **Dioxus part 2:** game screens load their game once per mount (`use_game`); any navigation
+  between two routes of the same screen (e.g. History → another game's Scoreboard while one is
+  open, or next/previous round) must key the screen by `id`/`index` or reload on change.
+  Players & Stats and theme switching must write through `AppState` (`roster`, `theme_css`) and
+  reuse `RosterSession`'s reload-and-retry, so open screens never show stale names.
+  New Game's team drafts need stable ids (not indexes) as keys before teams can be removed
+  mid-typing without moving half-typed search text.
 
 ## 11. Delivery phases
 

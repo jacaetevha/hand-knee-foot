@@ -68,7 +68,18 @@ pub fn Scoreboard(id: GameId) -> Element {
             if !game.rounds.is_empty() {
                 RoundGrid { game: game.clone() }
             }
-            ConflictResolver { handle, on_resolved: |_| {} }
+            ConflictResolver {
+                handle,
+                on_resolved: move |mine: bool| {
+                    // "Overwrite with mine" after a Finish conflict still ends
+                    // on the winner screen.
+                    let finished = handle.session.peek().as_ref().is_ok_and(|s| s.game.is_finished());
+                    if mine && finished {
+                        let last = handle.session.peek().as_ref().map_or(0, |s| s.game.rounds.len().saturating_sub(1));
+                        nav.push(Route::RoundSummary { id, index: last });
+                    }
+                },
+            }
         }
     }
 }
@@ -147,7 +158,15 @@ fn RoundGrid(game: Game) -> Element {
                             key: "{index}",
                             title: "Edit round {index + 1}",
                             onclick: move |_| { nav.push(Route::ScoreRound { id, index }); },
-                            td { "{index + 1}" }
+                            // A real link too, so the keyboard can reach it; it
+                            // stops the click so the row doesn't navigate twice.
+                            td {
+                                Link {
+                                    to: Route::ScoreRound { id, index },
+                                    onclick: move |e: MouseEvent| e.stop_propagation(),
+                                    "Round {index + 1}"
+                                }
+                            }
                             for team in game.teams.iter() {
                                 {
                                     let total = game.round_score(index, team.id).map_or(0, |s| s.total);

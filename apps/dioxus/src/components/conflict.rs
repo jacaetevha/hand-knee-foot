@@ -39,7 +39,16 @@ pub fn ConflictDialog(
                 p { class: "muted", "{body}" }
                 div { class: "row",
                     button { onclick: move |_| on_theirs.call(()), "{theirs}" }
-                    button { class: "primary", onclick: move |_| on_mine.call(()), "{mine}" }
+                    button {
+                        class: "primary",
+                        // Take focus so the keyboard is in the dialog, not
+                        // on the page behind it.
+                        onmounted: move |e| async move {
+                            let _ = e.set_focus(true).await;
+                        },
+                        onclick: move |_| on_mine.call(()),
+                        "{mine}"
+                    }
                 }
             }
         }

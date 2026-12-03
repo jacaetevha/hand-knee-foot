@@ -27,6 +27,8 @@ pub struct AppState {
     pub theme_css: Signal<String>,
     pub toasts: Signal<Vec<Toast>>,
     next_toast: Signal<u64>,
+    /// Some notices are worth saying once per run, not on every visit to Home.
+    pub warned_newer_games: Signal<bool>,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             theme_css: Signal::new(css),
             toasts: Signal::new(Vec::new()),
             next_toast: Signal::new(0),
+            warned_newer_games: Signal::new(false),
         };
         for message in messages {
             state.error(message);
