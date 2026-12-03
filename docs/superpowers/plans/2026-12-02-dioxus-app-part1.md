@@ -14,11 +14,11 @@
 
 ## Before you start
 
-- Work on a branch: `git checkout -b phase2a-dioxus`.
+- Work on the plan's branch: `git switch phase2a-dioxus` (it exists; it holds this plan).
 - **Linux** needs the webview libraries: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libxdo-dev` (macOS and Windows need nothing extra).
 - Stage files **by explicit path** as each Commit step shows. Never `git add -A` or `git add .`.
 - Every file in this plan is already `rustfmt`-clean and was compiled, linted and tested task by task. Type it exactly; if `cargo fmt --all --check` complains, something was mistyped.
-- After the last task, `cargo test --workspace` runs 149 tests.
+- After the last task, `cargo test --workspace` runs 153 tests.
 
 ## Things that will surprise you in Dioxus 0.7
 
@@ -27,6 +27,9 @@
 - **SSR escapes `&` and `'`** as `&#38;` / `&#39;`; `testing::render_route` unescapes them and returns only the page markup, so failure messages stay readable.
 - **The `Routable` derive trips `unreachable_code`.** An attribute on the enum doesn't reach the generated code, so `routes.rs` has a module-level `#![allow(unreachable_code)]`.
 - **Context:** the store reaches the app as `Arc<Store>` (`LaunchBuilder::with_context` needs `Send + Sync`); tests pass it with `VirtualDom::with_root_context`, plus an `Rc<dyn History>` (`MemoryHistory::with_initial_path`) to choose the route.
+- **The CSP must allow `ws://127.0.0.1:*`.** Dioxus desktop sends every screen update over a local
+  WebSocket; block it and the window stays blank while every SSR test still passes. That's
+  why `theme.rs` tests the CSP and Task 12 adds `examples/live_check.rs`.
 - **Theme CSS goes in as the text of a `<style>` element** (`style { {css} }`), never as HTML, per spec §7.
 
 ## File map
@@ -134,6 +137,7 @@ curl -fsSL -o inter-variable.woff2 https://cdn.jsdelivr.net/npm/@fontsource-vari
 curl -fsSL -o playfair-display-variable.woff2 https://cdn.jsdelivr.net/npm/@fontsource-variable/playfair-display@5.3.0/files/playfair-display-latin-wght-normal.woff2
 curl -fsSL -o OFL-inter.txt https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.3.0/LICENSE
 curl -fsSL -o OFL-playfair-display.txt https://cdn.jsdelivr.net/npm/@fontsource-variable/playfair-display@5.3.0/LICENSE
+# macOS has no sha256sum: use `shasum -a 256 -c -` instead.
 sha256sum -c - <<'SUMS'
 3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62  inter-variable.woff2
 e0c764a8e9e1cce92163c55bac4b2ad6cd4cf8c696ce2289ab5c41565e65b7e2  playfair-display-variable.woff2
@@ -168,6 +172,8 @@ hkf-core = { path = "../../crates/hkf-core" }
 dioxus = { version = "=0.7.10", features = ["desktop", "router"] }
 base64 = "0.22"
 chrono = "0.4"
+# Already in the tree through dioxus-desktop; used for toast timers.
+tokio = { version = "1", features = ["time"] }
 
 [dev-dependencies]
 dioxus-ssr = "=0.7.10"
@@ -238,6 +244,9 @@ tempfile = "3"
   --leader-glow: 0 0 0 1px var(--accent), 0 0 28px rgba(212, 175, 55, 0.35);
   --focus-ring: 0 0 0 3px rgba(212, 175, 55, 0.55);
 
+  /* Layout */
+  --topbar-height: 56px;
+
   /* Space and motion */
   --space-1: 4px;
   --space-2: 8px;
@@ -288,7 +297,8 @@ a { color: var(--accent); }
 
 .topbar {
   display: flex; align-items: center; gap: var(--space-4);
-  padding: var(--space-3) var(--space-5);
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg) 70%, transparent);
   backdrop-filter: blur(8px);
@@ -301,6 +311,16 @@ a { color: var(--accent); }
 .page { width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.row.spread { gap: var(--space-6); }
+/* Keeps Save in reach while scrolling through several team columns. */
+.page-header.sticky {
+  position: sticky; top: var(--topbar-height); z-index: 5;
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-5)) 0;
+  padding: var(--space-3) var(--space-5);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
 .stack { display: flex; flex-direction: column; gap: var(--space-3); }
 .grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .columns { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
@@ -469,6 +489,7 @@ pre.ascii { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; co
 
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; padding: var(--space-5); }
 .dialog { max-width: 520px; width: 100%; }
+.round-total { font-family: var(--font-display); font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }
 ```
 
 - [ ] **Step 5: Create `apps/dioxus/src/theme.rs` with exactly this**
@@ -494,13 +515,15 @@ const PLAYFAIR: &[u8] =
     include_bytes!("../../../shared/theme/fonts/playfair-display-variable.woff2");
 
 /// The webview's Content-Security-Policy (spec §7): nothing remote, ever.
-/// `'unsafe-inline'` scripts are needed by the Dioxus desktop bridge.
+/// `'unsafe-inline'` scripts are needed by the Dioxus desktop bridge, and
+/// `ws://127.0.0.1:*` is how Dioxus desktop 0.7 sends every screen update to
+/// the webview (dioxus-desktop `edits.rs`): without it the window stays blank.
 pub const CSP: &str = "default-src 'self'; \
     script-src 'self' 'unsafe-inline'; \
     style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; \
     font-src 'self' data:; \
-    connect-src 'self' ipc: http://ipc.localhost; \
+    connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; \
     object-src 'none'; base-uri 'none'; form-action 'none'";
 
 /// `@font-face` rules for the bundled fonts.
@@ -538,6 +561,18 @@ pub fn active_theme_css(store: &Store, slug: &str) -> (String, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csp_allows_the_dioxus_bridge_and_nothing_remote() {
+        assert!(CSP.contains("connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*;"));
+        assert!(!CSP.contains("https:"));
+        assert_eq!(
+            CSP.matches('*').count(),
+            1,
+            "only the local websocket port is open-ended"
+        );
+        assert!(!CSP.contains("unsafe-eval"));
+    }
 
     #[test]
     fn base_css_passes_theme_validation() {
@@ -650,7 +685,7 @@ jobs:
 - [ ] **Step 9: Run the tests**
 
 Run: `cargo test -p hkf-dioxus theme`
-Expected: all pass, 4 in total across the test binaries it runs.
+Expected: all pass, 5 in total across the test binaries it runs.
 
 - [ ] **Step 10: Format and lint**
 
@@ -937,9 +972,12 @@ use hkf_core::ids::{PlayerId, PresetId};
 use hkf_core::roster::Roster;
 
 /// Quick layouts offered as buttons: (label, teams, players per team).
-pub const LAYOUTS: [(&str, usize, usize); 5] = [
+/// Anything else (5–6 players, uneven teams) is built with add/remove team
+/// and the per-team seat stepper.
+pub const LAYOUTS: [(&str, usize, usize); 6] = [
     ("2 teams of 2", 2, 2),
     ("3 teams of 2", 3, 2),
+    ("2 teams of 3", 2, 3),
     ("2 players", 2, 1),
     ("3 players", 3, 1),
     ("4 players", 4, 1),
@@ -971,12 +1009,44 @@ impl NewGameDraft {
         draft
     }
 
-    /// `(teams, players per team)`.
-    pub fn layout(&self) -> (usize, usize) {
-        (
-            self.teams.len(),
-            self.teams.first().map_or(0, |t| t.seats.len()),
-        )
+    /// `(teams, players per team)` when every team has the same number of
+    /// seats; `None` for uneven teams.
+    pub fn layout(&self) -> Option<(usize, usize)> {
+        let per_team = self.teams.first()?.seats.len();
+        self.teams
+            .iter()
+            .all(|t| t.seats.len() == per_team)
+            .then_some((self.teams.len(), per_team))
+    }
+
+    /// True when every team has exactly one seat (a game of individuals).
+    pub fn individuals(&self) -> bool {
+        self.teams.iter().all(|t| t.seats.len() == 1)
+    }
+
+    /// Add a team with as many seats as the last one. Up to `MAX_TEAMS`.
+    pub fn add_team(&mut self) {
+        if self.teams.len() < MAX_TEAMS {
+            let seats = self.teams.last().map_or(1, |t| t.seats.len());
+            self.teams.push(TeamDraft {
+                name: String::new(),
+                seats: vec![None; seats],
+            });
+        }
+    }
+
+    /// Remove a team (its players are unseated). At least 2 teams stay.
+    pub fn remove_team(&mut self, team: usize) {
+        if self.teams.len() > 2 && team < self.teams.len() {
+            self.teams.remove(team);
+        }
+    }
+
+    /// Give one team `seats` seats (1..=`MAX_PER_TEAM`), keeping who fits.
+    pub fn set_seats(&mut self, team: usize, seats: usize) {
+        if let Some(t) = self.teams.get_mut(team) {
+            t.seats.resize(seats.clamp(1, MAX_PER_TEAM), None);
+        }
     }
 
     /// Change the layout, keeping names and seated players that still fit.
@@ -1093,11 +1163,38 @@ mod tests {
         draft.seat(0, 0, Some(p[0]));
         draft.teams[0].name = "Aces".into();
         draft.set_layout(3, 1);
-        assert_eq!(draft.layout(), (3, 1));
+        assert_eq!(draft.layout(), Some((3, 1)));
         assert_eq!(draft.teams[0].seats, vec![Some(p[0])]);
         assert_eq!(draft.teams[0].name, "Aces");
         draft.set_layout(1, 9); // clamped
-        assert_eq!(draft.layout(), (2, MAX_PER_TEAM));
+        assert_eq!(draft.layout(), Some((2, MAX_PER_TEAM)));
+    }
+
+    #[test]
+    fn custom_layouts_allow_uneven_teams_and_more_players() {
+        let (roster, p) = roster(&["A", "B", "C"]);
+        let mut draft = NewGameDraft::new(2, 2);
+        draft.set_seats(1, 1);
+        assert_eq!(draft.layout(), None);
+        assert!(!draft.individuals());
+        draft.seat(0, 0, Some(p[0]));
+        draft.seat(0, 1, Some(p[1]));
+        draft.seat(1, 0, Some(p[2]));
+        draft.preset = Some(PresetId::new("builtin-hf"));
+        let teams = draft.build_teams(&roster).unwrap();
+        assert_eq!((teams[0].players.len(), teams[1].players.len()), (2, 1));
+
+        let mut six = NewGameDraft::new(4, 1);
+        six.add_team();
+        six.add_team();
+        six.add_team(); // capped
+        assert_eq!(six.layout(), Some((MAX_TEAMS, 1)));
+        assert!(six.individuals());
+        six.remove_team(0);
+        assert_eq!(six.teams.len(), 5);
+        let mut two = NewGameDraft::new(2, 1);
+        two.remove_team(0); // at least two teams stay
+        assert_eq!(two.teams.len(), 2);
     }
 
     #[test]
@@ -1155,7 +1252,7 @@ mod tests {
 - [ ] **Step 3: Run the tests**
 
 Run: `cargo test -p hkf-dioxus model::setup`
-Expected: all pass, 5 in total across the test binaries it runs.
+Expected: all pass, 6 in total across the test binaries it runs.
 
 - [ ] **Step 4: Format and lint**
 
@@ -1547,6 +1644,38 @@ pub fn player_names(roster: &Roster, players: &[hkf_core::ids::PlayerId]) -> Str
     names.join(" & ")
 }
 
+/// What to call a team everywhere: its name, or (for a blank name, e.g.
+/// from a game saved by another app) its players, or "Team".
+pub fn team_label(team: &hkf_core::game::Team, roster: &Roster) -> String {
+    let name = team.name.trim();
+    if !name.is_empty() {
+        return name.to_string();
+    }
+    let players = player_names(roster, &team.players);
+    if players.is_empty() {
+        "Team".to_string()
+    } else {
+        players
+    }
+}
+
+/// "Round 3 of 4", plus "(+1 optional)" when the rules have optional
+/// rounds. `round` is 1-based; a finished game shows the rounds played.
+pub fn round_progress(game: &Game) -> String {
+    use hkf_core::game::GamePhase;
+    let round = match game.phase() {
+        GamePhase::NeedsRound { index } | GamePhase::OptionalRound { index } => index + 1,
+        GamePhase::Finished => game.rounds.len(),
+    };
+    let required = game.rules.rounds.iter().filter(|r| !r.optional).count();
+    let optional = game.rules.rounds.len() - required;
+    if optional == 0 {
+        format!("Round {round} of {required}")
+    } else {
+        format!("Round {round} of {required} (+{optional} optional)")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1655,6 +1784,30 @@ mod tests {
             GameSession::create(&store, game),
             Err(StoreError::Conflict { .. })
         ));
+    }
+
+    #[test]
+    fn team_labels_fall_back_to_players() {
+        let mut roster = Roster::default();
+        let jo = roster.add("Jo", Utc::now()).unwrap();
+        assert_eq!(team_label(&Team::new(" Aces ", vec![jo]), &roster), "Aces");
+        assert_eq!(team_label(&Team::new("", vec![jo]), &roster), "Jo");
+        assert_eq!(
+            team_label(&Team::new("", vec![PlayerId::new()]), &roster),
+            "Team"
+        );
+    }
+
+    #[test]
+    fn round_progress_counts_required_and_optional_rounds() {
+        let game = new_game(); // Hand & Foot: 4 rounds
+        assert_eq!(round_progress(&game), "Round 1 of 4");
+        let teams = vec![
+            Team::new("A", vec![PlayerId::new()]),
+            Team::new("B", vec![PlayerId::new()]),
+        ];
+        let hkf = Game::new(hkf_core::presets::hand_knee_and_foot(), teams, Utc::now()).unwrap();
+        assert_eq!(round_progress(&hkf), "Round 1 of 4 (+1 optional)");
     }
 
     #[test]
@@ -1784,7 +1937,7 @@ mod tests {
 - [ ] **Step 4: Run the tests**
 
 Run: `cargo test -p hkf-dioxus model::`
-Expected: all pass, 24 in total across the test binaries it runs.
+Expected: all pass, 27 in total across the test binaries it runs.
 
 - [ ] **Step 5: Format and lint**
 
@@ -1830,6 +1983,9 @@ use hkf_core::store::Store;
 
 use crate::model::players::RosterSession;
 use crate::theme;
+
+/// How long an info toast stays up.
+const INFO_TOAST_TIME: std::time::Duration = std::time::Duration::from_secs(4);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Toast {
@@ -1918,9 +2074,18 @@ impl AppState {
         self.next_toast.set(id + 1);
         let mut toasts = self.toasts.write();
         toasts.push(Toast { id, message, error });
-        // Keep the newest few; older ones go away on their own.
+        // Keep the newest few.
         let excess = toasts.len().saturating_sub(4);
         toasts.drain(..excess);
+        drop(toasts);
+        // Info clears itself; errors stay until dismissed, so they get read.
+        if !error {
+            let mut state = *self;
+            spawn(async move {
+                tokio::time::sleep(INFO_TOAST_TIME).await;
+                state.dismiss(id);
+            });
+        }
     }
 
     pub fn dismiss(&mut self, id: u64) {
@@ -2538,7 +2703,7 @@ pub mod theme;
 - [ ] **Step 15: Run the tests**
 
 Run: `cargo test -p hkf-dioxus`
-Expected: all pass, 31 in total across the test binaries it runs.
+Expected: all pass, 35 in total across the test binaries it runs.
 
 - [ ] **Step 16: Format and lint**
 
@@ -2665,7 +2830,8 @@ mod tests {
 - [ ] **Step 3: Create `apps/dioxus/src/components/card_counter.rs` with exactly this**
 
 ```rust
-//! A points field with the card-counter helper (spec §4.5).
+//! A points field with the card-counter helper (spec §4.5). "Use" writes
+//! the counted total into the field and clears the counts.
 
 use dioxus::prelude::*;
 use hkf_core::cards::{CardCounts, CardValues};
@@ -2685,6 +2851,7 @@ pub fn CountedPoints(
 ) -> Element {
     let mut open = use_signal(|| false);
     let mut counts = use_signal(|| vec![CardCounts::default(); piles.len()]);
+    let counted = total(&values, &counts.read());
     let columns = format!("grid-template-columns: auto repeat({}, auto)", piles.len());
 
     rsx! {
@@ -2715,17 +2882,25 @@ pub fn CountedPoints(
                                 Stepper {
                                     value: category.get(&counts.read()[pile_index]),
                                     label: format!("{} in {pile}", category.label()),
-                                    on_change: move |n| {
-                                        category.set(&mut counts.write()[pile_index], n);
-                                        on_change.call(total(&values, &counts.read()));
-                                    },
+                                    on_change: move |n| category.set(&mut counts.write()[pile_index], n),
                                 }
                             }
                         }
                     }
                     div { class: "stepper-row",
-                        span { class: "muted", "Counted" }
-                        strong { class: "num", "{total(&values, &counts.read())}" }
+                        span { class: "muted", "Counted " strong { class: "num", "{counted}" } }
+                        // Counting never overwrites the field by itself: the
+                        // number already there may have been typed on purpose.
+                        button {
+                            class: "primary",
+                            onclick: move |_| {
+                                on_change.call(counted);
+                                open.set(false);
+                                let piles = counts.peek().len();
+                                counts.set(vec![CardCounts::default(); piles]);
+                            },
+                            "Use {counted}"
+                        }
                     }
                 }
             }
@@ -2794,7 +2969,13 @@ pub fn PlayerPicker(
             .map(|p| (p.id, p.name.clone()))
             .collect()
     };
-    let exact = roster.roster.find_active_by_name(&text).is_some();
+    // An exact name match that is free to seat.
+    let exact = roster
+        .roster
+        .find_active_by_name(&text)
+        .map(|p| p.id)
+        .filter(|id| !taken.contains(id));
+    let exact_exists = roster.roster.find_active_by_name(&text).is_some();
     drop(roster);
 
     let mut add = move |name: String| {
@@ -2809,6 +2990,11 @@ pub fn PlayerPicker(
         }
     };
 
+    let first_match = exact
+        .or(matches.first().map(|(id, _)| *id))
+        .filter(|_| !text.is_empty());
+    let text_for_enter = text.clone();
+
     rsx! {
         div { class: "stack",
             input {
@@ -2816,9 +3002,18 @@ pub fn PlayerPicker(
                 "aria-label": "{label}",
                 value: "{query}",
                 oninput: move |e| query.set(e.value()),
+                // Enter takes the first suggestion; it only creates a player
+                // when nothing matches (a typo shouldn't add "Jas" for good).
                 onkeydown: move |e| {
-                    if e.key() == Key::Enter && !query.read().trim().is_empty() {
-                        add(query.read().trim().to_string());
+                    if e.key() != Key::Enter || text_for_enter.is_empty() {
+                        return;
+                    }
+                    match first_match {
+                        Some(id) => {
+                            query.set(String::new());
+                            on_select.call(Some(id));
+                        }
+                        None => add(text_for_enter.clone()),
                     }
                 },
             }
@@ -2826,7 +3021,7 @@ pub fn PlayerPicker(
                 for (id, name) in matches {
                     button { key: "{id}", class: "chip", onclick: move |_| { query.set(String::new()); on_select.call(Some(id)); }, "{name}" }
                 }
-                if !text.is_empty() && !exact {
+                if !text.is_empty() && !exact_exists {
                     button { class: "chip selected", onclick: move |_| add(text.clone()), "＋ Add “{text}”" }
                 }
             }
@@ -2866,11 +3061,11 @@ Home resumes the latest unfinished game. New Game: rules → layout → seats �
 //! Home: Resume card and New Game (spec §8.1).
 
 use dioxus::prelude::*;
-use hkf_core::game::{Game, GamePhase};
+use hkf_core::game::Game;
 
 use crate::app::Route;
 use crate::model::format;
-use crate::model::session::latest_in_progress;
+use crate::model::session::{latest_in_progress, round_progress, team_label};
 use crate::state::use_app;
 
 #[component]
@@ -2930,31 +3125,22 @@ pub fn Home() -> Element {
 #[component]
 fn ResumeCard(game: Game) -> Element {
     let app = use_app();
-    let round = match game.phase() {
-        GamePhase::NeedsRound { index } | GamePhase::OptionalRound { index } => index + 1,
-        GamePhase::Finished => game.rounds.len(),
-    };
-    let standings = game.standings();
-    let roster = app.roster.read();
-    let rows: Vec<(String, String)> = standings
+    let progress = round_progress(&game);
+    let roster = app.roster.read().roster.clone();
+    let rows: Vec<(String, String)> = game
+        .standings()
         .iter()
         .filter_map(|s| {
             let team = game.teams.iter().find(|t| t.id == s.team)?;
-            let name = if team.name.is_empty() {
-                crate::model::session::player_names(&roster.roster, &team.players)
-            } else {
-                team.name.clone()
-            };
-            Some((name, format::points(s.total)))
+            Some((team_label(team, &roster), format::points(s.total)))
         })
         .collect();
-    drop(roster);
 
     rsx! {
         div { class: "card hero",
             div { class: "card-title",
                 h2 { "Resume" }
-                span { class: "tag", "Round {round} of {game.rules.rounds.len()}" }
+                span { class: "tag", "{progress}" }
             }
             p { class: "muted", "{game.rules.name}" }
             div { class: "stack",
@@ -3012,10 +3198,11 @@ use dioxus::prelude::*;
 use hkf_core::game::Game;
 use hkf_core::rules::RuleSet;
 
-use crate::app::Route;
+use crate::components::inputs::Stepper;
 use crate::components::player_picker::PlayerPicker;
 use crate::model::session::GameSession;
-use crate::model::setup::{LAYOUTS, NewGameDraft};
+use crate::model::setup::{LAYOUTS, MAX_PER_TEAM, MAX_TEAMS, NewGameDraft};
+use crate::routes::Route;
 use crate::state::use_app;
 
 #[component]
@@ -3041,10 +3228,16 @@ pub fn NewGame() -> Element {
         draft.preset = presets.first().map(|p| p.id.clone());
         draft
     });
+    // Set on the first click so a double click can't create two games.
+    let mut starting = use_signal(|| false);
 
     let start = {
         let presets = presets.clone();
         move |_| {
+            if starting() {
+                return;
+            }
+            starting.set(true);
             let current = draft.read().clone();
             let store = app.store();
             let roster = app.roster.read().roster.clone();
@@ -3053,6 +3246,7 @@ pub fn NewGame() -> Element {
                 .find(|p| Some(&p.id) == current.preset.as_ref())
                 .cloned()
             else {
+                starting.set(false);
                 return;
             };
             let result = current
@@ -3066,23 +3260,28 @@ pub fn NewGame() -> Element {
                         id: session.game.id,
                     });
                 }
-                Err(message) => app.error(message),
+                Err(message) => {
+                    starting.set(false);
+                    app.error(message);
+                }
             }
         }
     };
 
     let current = draft.read().clone();
     let layout = current.layout();
+    let individuals = current.individuals();
     let problems = current.problems();
-    let ready = problems.is_empty();
+    let ready = problems.is_empty() && !starting();
     let seated: Vec<_> = current.seated().into_iter().collect();
     let roster = app.roster.read().roster.clone();
+    let team_count = current.teams.len();
 
     rsx! {
         main { class: "page",
             div { class: "page-header",
                 h1 { "New game" }
-                Link { class: "button", to: Route::Home {}, "Cancel" }
+                Link { class: "button ghost", to: Route::Home {}, "Cancel" }
             }
 
             section { class: "card",
@@ -3104,11 +3303,19 @@ pub fn NewGame() -> Element {
                 div { class: "row",
                     for (label, teams, per_team) in LAYOUTS {
                         button {
-                            class: if layout == (teams, per_team) { "selected" } else { "" },
+                            class: if layout == Some((teams, per_team)) { "selected" } else { "" },
                             onclick: move |_| draft.write().set_layout(teams, per_team),
                             "{label}"
                         }
                     }
+                }
+                div { class: "row",
+                    button {
+                        disabled: team_count >= MAX_TEAMS,
+                        onclick: move |_| draft.write().add_team(),
+                        if individuals { "＋ Add a player" } else { "＋ Add a team" }
+                    }
+                    span { class: "faint", "Change a team's size below for uneven teams." }
                 }
             }
 
@@ -3116,18 +3323,38 @@ pub fn NewGame() -> Element {
                 h3 { "3. Players" }
                 p { class: "muted", "Type to find someone, or add a new player right here." }
                 div { class: "columns",
-                    for (team_index, team) in current.teams.iter().enumerate() {
+                    for (team_index , team) in current.teams.iter().enumerate() {
                         div { key: "{team_index}", class: "stack",
-                            input {
-                                "aria-label": "Team {team_index + 1} name",
-                                placeholder: "{current.team_name(team_index, &roster)}",
-                                value: "{team.name}",
-                                oninput: move |e| draft.write().teams[team_index].name = e.value(),
+                            div { class: "stepper-row",
+                                input {
+                                    "aria-label": "Team {team_index + 1} name",
+                                    placeholder: "{current.team_name(team_index, &roster)}",
+                                    value: "{team.name}",
+                                    oninput: move |e| draft.write().teams[team_index].name = e.value(),
+                                }
+                                if team_count > 2 {
+                                    button {
+                                        class: "ghost",
+                                        "aria-label": "Remove team {team_index + 1}",
+                                        onclick: move |_| draft.write().remove_team(team_index),
+                                        "✕"
+                                    }
+                                }
                             }
-                            for (seat_index, seat) in team.seats.iter().enumerate() {
+                            div { class: "stepper-row",
+                                span { class: "muted", "Players" }
+                                Stepper {
+                                    value: team.seats.len() as u32,
+                                    min: 1,
+                                    max: MAX_PER_TEAM as u32,
+                                    label: "players on team {team_index + 1}",
+                                    on_change: move |n: u32| draft.write().set_seats(team_index, n as usize),
+                                }
+                            }
+                            for (seat_index , seat) in team.seats.iter().enumerate() {
                                 PlayerPicker {
                                     key: "{team_index}-{seat_index}",
-                                    label: if layout.1 == 1 { format!("Player {}", team_index + 1) } else { format!("Team {} player {}", team_index + 1, seat_index + 1) },
+                                    label: if individuals { format!("Player {}", team_index + 1) } else { format!("Team {} player {}", team_index + 1, seat_index + 1) },
                                     selected: *seat,
                                     taken: seated.clone(),
                                     on_select: move |player| draft.write().seat(team_index, seat_index, player),
@@ -3139,7 +3366,12 @@ pub fn NewGame() -> Element {
             }
 
             div { class: "row",
-                button { class: "primary big", disabled: !ready, onclick: start, "Start game" }
+                button {
+                    class: "primary big",
+                    disabled: !ready,
+                    onclick: start,
+                    if starting() { "Starting…" } else { "Start game" }
+                }
                 for problem in problems {
                     span { class: "muted", "{problem}" }
                 }
@@ -3159,6 +3391,8 @@ mod tests {
         assert!(html.contains(">Hand & Foot<"), "{html}");
         assert!(html.contains("Knee"), "{html}");
         assert!(html.contains("Team 2 player 2"), "{html}");
+        assert!(html.contains("2 teams of 3"), "{html}");
+        assert!(html.contains("Add a team"), "{html}");
         assert!(html.contains("Fill every seat."), "{html}");
     }
 }
@@ -3200,7 +3434,7 @@ use hkf_core::ids::GameId;
 
 use crate::app::Route;
 use crate::model::format;
-use crate::model::session::player_names;
+use crate::model::session::{player_names, round_progress, team_label};
 use crate::screens::{ConflictResolver, LoadFailed, use_game};
 use crate::state::use_app;
 
@@ -3209,6 +3443,7 @@ pub fn Scoreboard(id: GameId) -> Element {
     let app = use_app();
     let handle = use_game(id);
     let mut confirm_finish = use_signal(|| false);
+    let nav = use_navigator();
 
     let game = match &*handle.session.read() {
         Ok(session) => session.game.clone(),
@@ -3217,7 +3452,15 @@ pub fn Scoreboard(id: GameId) -> Element {
     let phase = game.phase();
     let finish = move |_| {
         confirm_finish.set(false);
-        handle.apply(app, |g| g.finish(Utc::now()));
+        if handle.apply(app, |g| g.finish(Utc::now())) {
+            // Finishing early still ends on the winner screen (spec §8.5).
+            let last = handle
+                .session
+                .peek()
+                .as_ref()
+                .map_or(0, |s| s.game.rounds.len().saturating_sub(1));
+            nav.push(Route::RoundSummary { id, index: last });
+        }
     };
 
     rsx! {
@@ -3259,16 +3502,10 @@ pub fn Scoreboard(id: GameId) -> Element {
 
 #[component]
 fn MetaStrip(game: Game) -> Element {
-    let total = game.rules.rounds.len();
-    let required = game.rules.rounds.iter().filter(|r| !r.optional).count();
-    let rounds = if total == required {
-        format!("{total}")
-    } else {
-        format!("{required} (+{} optional)", total - required)
-    };
+    let progress = round_progress(&game);
     rsx! {
         div { class: "meta-strip",
-            span { "Rounds played " strong { "{game.rounds.len()}" } " of " strong { "{rounds}" } }
+            strong { "{progress}" }
             if let Some(rule) = game.current_round_rule() {
                 span { "Meld minimum " strong { "{format::points(rule.meld_minimum.into())}" } }
             }
@@ -3297,8 +3534,8 @@ pub fn Standings(game: Game, #[props(default)] animate: bool) -> Element {
                         ),
                         span { class: "rank", if finished && standing.rank == 1 { "🏆" } else { "{standing.rank}" } }
                         div {
-                            div { class: "team-name", "{team.name}" }
-                            if player_names(&roster, &team.players) != team.name {
+                            div { class: "team-name", "{team_label(team, &roster)}" }
+                            if player_names(&roster, &team.players) != team_label(team, &roster) {
                                 div { class: "players", "{player_names(&roster, &team.players)}" }
                             }
                         }
@@ -3313,6 +3550,8 @@ pub fn Standings(game: Game, #[props(default)] animate: bool) -> Element {
 #[component]
 fn RoundGrid(game: Game) -> Element {
     let nav = use_navigator();
+    let app = use_app();
+    let roster = app.roster.read().roster.clone();
     let id = game.id;
     rsx! {
         section { class: "card",
@@ -3325,7 +3564,7 @@ fn RoundGrid(game: Game) -> Element {
                     tr {
                         th { "Round" }
                         for team in game.teams.iter() {
-                            th { key: "{team.id}", "{team.name}" }
+                            th { key: "{team.id}", "{team_label(team, &roster)}" }
                         }
                     }
                 }
@@ -3427,11 +3666,13 @@ One column per team: book builder (rank chips, Wild when the rules have wild boo
 //! Score Round: one column per team (spec §8.4). The core scores and
 //! validates every keystroke; Save stays disabled until the round is valid.
 
+use std::cmp::Ordering;
+
 use chrono::Utc;
 use dioxus::prelude::*;
 use hkf_core::book::{BookEntry, BookFace};
 use hkf_core::cards::Rank;
-use hkf_core::error::ValidationIssue;
+use hkf_core::error::{GameError, ValidationIssue};
 use hkf_core::ids::GameId;
 use hkf_core::rules::{BookKind, RuleSet};
 use hkf_core::scoring::{BookLine, RoundEntry, RoundScore};
@@ -3442,6 +3683,7 @@ use crate::components::inputs::Stepper;
 use crate::model::counter::pile_label;
 use crate::model::format;
 use crate::model::round_draft::{RoundDraft, book_issue, issues_for};
+use crate::model::session::team_label;
 use crate::screens::{ConflictResolver, LoadFailed, use_game};
 use crate::state::use_app;
 
@@ -3461,6 +3703,14 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
         }
         Err(_) => RoundDraft::new(&[]),
     });
+    // What the form started as (to warn before Cancel throws changes away),
+    // and whether we opened it to record a new round (vs. edit an old one).
+    let initial = use_hook(move || draft.peek().clone());
+    let opened_new = use_hook(move || match &*handle.session.peek() {
+        Ok(session) => index >= session.game.rounds.len(),
+        Err(_) => false,
+    });
+    let mut confirm_cancel = use_signal(|| false);
 
     let game = match &*handle.session.read() {
         Ok(session) => session.game.clone(),
@@ -3491,31 +3741,53 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
         .cloned()
         .collect();
     let can_save = issues.is_empty();
+    let dirty = *draft.read() != initial;
+    let roster = app.roster.read().roster.clone();
 
     let after_save = move || {
-        if editing {
-            nav.push(Route::Scoreboard { id });
-        } else {
+        if opened_new {
             nav.push(Route::RoundSummary { id, index });
+        } else {
+            nav.push(Route::Scoreboard { id });
         }
     };
     let save = move |_| {
         let entries = draft.read().entries.clone();
-        let saved = handle.apply(app, |g| {
-            if editing {
-                g.edit_round(index, entries, Utc::now())
-            } else {
-                g.record_round(entries, Utc::now())
-            }
+        // Decide record vs. edit from the game as it is now, not as it was
+        // when the screen rendered: a second click (or a reload after a
+        // conflict) then edits round `index` instead of adding another round.
+        let saved = handle.apply(app, move |g| match index.cmp(&g.rounds.len()) {
+            Ordering::Less => g.edit_round(index, entries, Utc::now()),
+            Ordering::Equal => g.record_round(entries, Utc::now()),
+            Ordering::Greater => Err(GameError::RoundNotFound(index)),
         });
         if saved {
             after_save();
         }
     };
+    // "Reload theirs" keeps what was typed here, unless the round we were
+    // recording now exists (someone else recorded it): then saving would
+    // overwrite their round, so go back to the scoreboard instead.
+    let mut toasts = app;
+    let mut reloaded = move || {
+        let taken = match &*handle.session.peek() {
+            Ok(session) => opened_new && index < session.game.rounds.len(),
+            Err(_) => true,
+        };
+        if taken {
+            toasts.error(format!(
+                "Round {} was recorded somewhere else, so your entries weren't saved.",
+                index + 1
+            ));
+            nav.push(Route::Scoreboard { id });
+        } else {
+            toasts.info("Your entries are still here. Save again to keep them.");
+        }
+    };
 
     rsx! {
         main { class: "page",
-            div { class: "page-header",
+            div { class: "page-header sticky",
                 div { class: "stack",
                     h1 { if editing { "Edit round {index + 1}" } else { "Score round {index + 1}" } }
                     div { class: "meta-strip",
@@ -3526,8 +3798,24 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
                         }
                     }
                 }
-                div { class: "row",
-                    Link { class: "button", to: Route::Scoreboard { id }, "Cancel" }
+                div { class: "row spread",
+                    if confirm_cancel() {
+                        span { class: "muted", "Discard this round's entries?" }
+                        button { class: "danger", onclick: move |_| { nav.push(Route::Scoreboard { id }); }, "Discard" }
+                        button { onclick: move |_| confirm_cancel.set(false), "Keep editing" }
+                    } else {
+                        button {
+                            class: "ghost",
+                            onclick: move |_| {
+                                if dirty {
+                                    confirm_cancel.set(true);
+                                } else {
+                                    nav.push(Route::Scoreboard { id });
+                                }
+                            },
+                            "Cancel"
+                        }
+                    }
                     button { class: "primary big", disabled: !can_save, onclick: save, "Save round" }
                 }
             }
@@ -3538,7 +3826,7 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
                 for ((team, entry), score) in game.teams.iter().zip(draft.read().entries.iter().cloned()).zip(scores) {
                     TeamColumn {
                         key: "{team.id}",
-                        name: team.name.clone(),
+                        name: team_label(team, &roster),
                         entry,
                         score,
                         issues: issues_for(&issues, team.id),
@@ -3556,9 +3844,7 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
             }
             ConflictResolver {
                 handle,
-                on_resolved: move |mine: bool| {
-                    if mine { after_save() } else { nav.push(Route::Scoreboard { id }); }
-                },
+                on_resolved: move |mine: bool| if mine { after_save() } else { reloaded() },
             }
         }
     }
@@ -3755,25 +4041,43 @@ fn BookRow(
             div { class: "face", "{face}" }
             div { class: "stack",
                 div { class: "kind", "{label}" }
-                div { class: "wilds",
-                    span { "2s " Stepper {
-                        value: u32::from(book.twos),
-                        max: book_size,
-                        label: "2s in this book",
-                        on_change: {
-                            let book = book.clone();
-                            move |n: u32| on_change.call(BookEntry { twos: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
-                        },
-                    } }
-                    span { "Jokers " Stepper {
-                        value: u32::from(book.jokers),
-                        max: book_size,
-                        label: "jokers in this book",
-                        on_change: {
-                            let book = book.clone();
-                            move |n: u32| on_change.call(BookEntry { jokers: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
-                        },
-                    } }
+                if book.face == BookFace::Wild {
+                    // A wild book is all wild cards: pick the jokers and the
+                    // rest are 2s, so the book always stays full.
+                    div { class: "wilds",
+                        span { "Jokers " Stepper {
+                            value: u32::from(book.jokers),
+                            max: book_size,
+                            label: "jokers in this wild book",
+                            on_change: move |n: u32| {
+                                let jokers = u8::try_from(n.min(book_size)).unwrap_or(u8::MAX);
+                                let twos = u8::try_from(book_size.saturating_sub(n)).unwrap_or(0);
+                                on_change.call(BookEntry::wild(twos, jokers))
+                            },
+                        } }
+                        span { class: "faint", "2s: {book.twos}" }
+                    }
+                } else {
+                    div { class: "wilds",
+                        span { "2s " Stepper {
+                            value: u32::from(book.twos),
+                            max: book_size,
+                            label: "2s in this book",
+                            on_change: {
+                                let book = book.clone();
+                                move |n: u32| on_change.call(BookEntry { twos: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
+                            },
+                        } }
+                        span { "Jokers " Stepper {
+                            value: u32::from(book.jokers),
+                            max: book_size,
+                            label: "jokers in this book",
+                            on_change: {
+                                let book = book.clone();
+                                move |n: u32| on_change.call(BookEntry { jokers: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
+                            },
+                        } }
+                    }
                 }
                 if let Some(message) = message {
                     span { class: "error", "{message}" }
@@ -3836,7 +4140,7 @@ git commit -m "feat(dioxus): score-round screen"
 
 ### Task 12: Screen: Round summary and winner; snapshots, README, smoke test
 
-Animated round scores and standings → next round, the optional-round prompt, or the winner. Plus a snapshot writer for visual reviews, the README, and the manual smoke checklist (spec §12).
+Round scores and standings animate in → next round, the optional-round prompt, or the winner (which also shows the last round's scores). Plus a snapshot writer for visual reviews, `examples/live_check.rs` (opens the real window under the real CSP and checks it: the only check that catches a blank window), the README and the manual smoke checklist (spec §12).
 
 **Files:**
 - Modify: `apps/dioxus/src/screens/round_summary.rs`
@@ -3844,6 +4148,7 @@ Animated round scores and standings → next round, the optional-round prompt, o
 - Modify: `apps/dioxus/src/lib.rs`
 - Create: `README.md`
 - Create: `docs/smoke-test.md`
+- Create: `apps/dioxus/examples/live_check.rs`
 
 - [ ] **Step 1: Replace `apps/dioxus/src/screens/round_summary.rs` with exactly this**
 
@@ -3854,10 +4159,11 @@ Animated round scores and standings → next round, the optional-round prompt, o
 use chrono::Utc;
 use dioxus::prelude::*;
 use hkf_core::game::{Game, GamePhase};
-use hkf_core::ids::GameId;
+use hkf_core::ids::{GameId, TeamId};
 
 use crate::app::Route;
 use crate::model::format;
+use crate::model::session::team_label;
 use crate::screens::scoreboard::Standings;
 use crate::screens::{ConflictResolver, LoadFailed, use_game};
 use crate::state::use_app;
@@ -3891,15 +4197,13 @@ pub fn RoundSummary(id: GameId, index: usize) -> Element {
 
     rsx! {
         main { class: "page",
-            match game.phase() {
-                GamePhase::Finished => rsx! { Winner { game: game.clone() } },
-                _ => rsx! {
-                    div { class: "page-header",
-                        h1 { "Round {index + 1}" }
-                    }
-                    RoundScores { game: game.clone(), index }
-                },
+            if game.is_finished() {
+                Winner { game: game.clone() }
             }
+            div { class: "page-header",
+                h2 { "Round {index + 1}" }
+            }
+            RoundScores { game: game.clone(), index }
             h3 { "Standings" }
             Standings { game: game.clone(), animate: true }
             div { class: "row",
@@ -3927,23 +4231,24 @@ pub fn RoundSummary(id: GameId, index: usize) -> Element {
 
 #[component]
 fn RoundScores(game: Game, index: usize) -> Element {
-    let mut rows: Vec<(String, i64)> = game
+    let app = use_app();
+    let roster = app.roster.read().roster.clone();
+    let mut rows: Vec<(TeamId, String, i64)> = game
         .teams
         .iter()
         .map(|t| {
-            (
-                t.name.clone(),
-                game.round_score(index, t.id).map_or(0, |s| s.total),
-            )
+            let total = game.round_score(index, t.id).map_or(0, |s| s.total);
+            (t.id, team_label(t, &roster), total)
         })
         .collect();
-    rows.sort_by_key(|(_, total)| std::cmp::Reverse(*total));
+    rows.sort_by_key(|(_, _, total)| std::cmp::Reverse(*total));
     rsx! {
         div { class: "grid",
-            for (name, total) in rows {
-                div { key: "{name}", class: "card reveal",
+            for (team, name, total) in rows {
+                div { key: "{team}", class: "card reveal",
                     span { class: "muted", "{name}" }
-                    span { class: if total < 0 { "total num neg" } else { "total num" }, style: "font-size: var(--text-2xl); font-family: var(--font-display)",
+                    span {
+                        class: if total < 0 { "round-total num neg" } else { "round-total num" },
                         "{format::signed(total)}"
                     }
                 }
@@ -3954,6 +4259,8 @@ fn RoundScores(game: Game, index: usize) -> Element {
 
 #[component]
 fn Winner(game: Game) -> Element {
+    let app = use_app();
+    let roster = app.roster.read().roster.clone();
     let winners: Vec<String> = game
         .winners()
         .iter()
@@ -3961,7 +4268,7 @@ fn Winner(game: Game) -> Element {
             game.teams
                 .iter()
                 .find(|t| t.id == *id)
-                .map(|t| t.name.clone())
+                .map(|t| team_label(t, &roster))
         })
         .collect();
     let headline = match winners.as_slice() {
@@ -4003,6 +4310,10 @@ mod tests {
         }
         let html = render_route(&store, &format!("/game/{}/summary/3", game.id));
         assert!(html.contains("Winner: Ann & Bo"), "{html}");
+        assert!(
+            html.contains("Round 4"),
+            "the last round's scores are shown too: {html}"
+        );
         assert!(html.contains("New game"), "{html}");
     }
 
@@ -4148,6 +4459,16 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+To check the real window (it renders, navigates, loads the fonts, and the
+Content-Security-Policy blocks nothing it needs), run:
+
+```sh
+cargo run -p hkf-dioxus --example live_check
+```
+
+It prints `LIVE_CHECK ok …` and exits 0. If it hangs, the webview never answered: check the
+CSP in `apps/dioxus/src/theme.rs` first.
+
 To look at every screen without clicking through the app, write them as HTML files and
 open them in a browser:
 
@@ -4156,6 +4477,10 @@ HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p hkf-dioxus write_snapshots -- 
 ```
 
 Before a release, run through [the smoke test](docs/smoke-test.md) on each platform.
+
+**Part 1 limits:** History, Players & Stats, the Rules editor, the Themes manager and Settings
+come in part 2. Until then, Home only offers the most recent unfinished game; older and
+finished games are saved but can't be opened from the app yet.
 
 Fonts: Inter and Playfair Display, under the SIL Open Font License (`shared/theme/fonts`).
 ````
@@ -4171,12 +4496,17 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
 
 ## Dioxus app
 
+0. `cargo run -p hkf-dioxus --example live_check` prints `LIVE_CHECK ok`. If it hangs or the
+   app window is blank, open the webview's devtools (right-click → Inspect, in debug builds)
+   and look for Content-Security-Policy errors in the console.
 1. The window opens on Home in Midnight felt: green felt, gold accents, serif headings.
    No Resume card yet.
 2. **New game:** choose Hand, Knee & Foot and "2 teams of 2". Type a new name in a seat and
    press Enter: the player is added and seated. Fill all four seats (reuse a name from the
    chips for one). Leave one team name blank: its placeholder shows the players' names.
-   Start game is disabled until every seat is filled.
+   Start game is disabled until every seat is filled. Also try "＋ Add a team" and a team's
+   Players stepper (uneven teams), then go back to "2 teams of 2". Typing part of an existing
+   name and pressing Enter seats that player instead of creating a new one.
 3. **Scoreboard:** both teams at 0, "Score round 1", meld minimum 50.
 4. **Score round 1:** for team 1 add K, 8, Wild, 5 and 7 books; give the 8 two 2s; give the
    Wild book 5 twos and 2 jokers. Each book shows its type and value as you go. Tick
@@ -4184,45 +4514,141 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
    "Went out" for team 2 with no books: a message says what it is missing and Save is
    disabled. Untick it and tick it for team 1 again.
 5. Open **Count** next to "Cards left in hand" for team 2: one column per pile (Hand, Knee,
-   Foot). Add 2 aces and a joker: the field shows 90.
+   Foot). Add 2 aces and a joker: the panel shows "Counted 90" and the field is unchanged
+   until you press "Use 90". A Wild book has one Jokers stepper; the rest are 2s.
+   Change something and press Cancel: it asks before discarding.
 6. Save: the round summary animates in, the leader glows gold, "Score round 2" is offered.
 7. On the scoreboard, click round 1 in the grid, change something, save: totals update.
 8. Play rounds 2 to 4 (empty rounds are fine). After round 4 the summary asks about the
    optional round 5: choose "Finish the game". The winner screen shows the trophy.
+   From the winner screen, open the Scoreboard, click round 2 and change it: the totals
+   update even though the game is finished.
 9. Back on Home there is no Resume card (the game is finished).
+9a. Start a game, score one round, then "Finish game" on the scoreboard: the winner screen
+   appears with that round's scores.
 10. Start a second game, score a round, quit the app, start it again: Home offers Resume for it.
 11. **Conflict:** open the same game's Score Round in two app windows (run the app twice), save
     in one, then save in the other: a dialog offers "Reload theirs" or "Overwrite with mine".
-    Try both.
+    Try both. If you were editing a round, "Reload theirs" keeps what you typed.
 12. Resize the window to its minimum width: score columns stack instead of overflowing.
 13. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.
 ```
 
-- [ ] **Step 6: Run the tests**
+- [ ] **Step 6: Create `apps/dioxus/examples/live_check.rs` with exactly this**
+
+```rust
+//! Opens the real app in a real window, under the app's real
+//! Content-Security-Policy, clicks from Home to New Game, and checks what the
+//! webview shows. Server-side rendering tests can't catch a blank window
+//! (e.g. a CSP that blocks the Dioxus bridge); this can.
+//!
+//! `cargo run -p hkf-dioxus --example live_check`
+//!
+//! Prints `LIVE_CHECK ok {...}` and exits 0, or `LIVE_CHECK FAILED {...}` and
+//! exits 1. A run that hangs means the webview never answered: the bridge is
+//! blocked. Uses a fresh temp data folder.
+//!
+//! The check script runs through `document::eval`, which needs `'unsafe-eval'`;
+//! that is added here only. Everything else is the app's CSP unchanged.
+
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use hkf_core::store::Store;
+use hkf_dioxus::app::App;
+use hkf_dioxus::theme::CSP;
+
+const SCRIPT: &str = r#"
+const out = { violations: [] };
+document.addEventListener('securitypolicyviolation', e =>
+    out.violations.push(e.violatedDirective + ' ' + e.blockedURI));
+try {
+    await new Promise(r => setTimeout(r, 1000));
+    out.home = document.querySelector('h1')?.textContent;
+    [...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'New game')?.click();
+    await new Promise(r => setTimeout(r, 1000));
+    out.after_click = document.querySelector('h1')?.textContent;
+    await document.fonts.ready;
+    out.fonts = document.fonts.check('16px "Playfair Display"') && document.fonts.check('16px Inter');
+} catch (e) {
+    out.error = String(e);
+}
+dioxus.send(JSON.stringify(out));
+"#;
+
+#[component]
+fn Check() -> Element {
+    use_effect(|| {
+        spawn(async {
+            let result = match document::eval(SCRIPT).recv::<String>().await {
+                Ok(json) => json,
+                Err(e) => format!("{{\"error\": \"{e:?}\"}}"),
+            };
+            let ok = result.contains(r#""home":"Hand, Knee & Foot""#)
+                && result.contains(r#""after_click":"New game""#)
+                && result.contains(r#""fonts":true"#)
+                && result.contains(r#""violations":[]"#);
+            println!("LIVE_CHECK {} {result}", if ok { "ok" } else { "FAILED" });
+            let _ = std::fs::remove_dir_all(data_dir());
+            std::process::exit(if ok { 0 } else { 1 });
+        });
+    });
+    rsx! { App {} }
+}
+
+fn data_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("hkf-live-check-{}", std::process::id()))
+}
+
+fn main() {
+    let store = Store::open(data_dir()).expect("open a temp data folder");
+    let csp = CSP.replace(
+        "script-src 'self' 'unsafe-inline'",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    );
+    let config = dioxus::desktop::Config::new()
+        .with_menu(None)
+        .with_custom_head(format!(
+            r#"<meta http-equiv="Content-Security-Policy" content="{csp}">"#
+        ));
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(config)
+        .with_context(Arc::new(store))
+        .launch(Check);
+}
+```
+
+- [ ] **Step 7: Run the tests**
 
 Run: `cargo test -p hkf-dioxus`
-Expected: all pass, 42 in total across the test binaries it runs.
+Expected: all pass, 46 in total across the test binaries it runs.
 
-- [ ] **Step 7: Format and lint**
+- [ ] **Step 8: Format and lint**
 
 Run: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
 Expected: no output, exit 0. (The files above are already rustfmt-clean; if `--check` complains, a file was mistyped.)
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add apps/dioxus/src/screens/round_summary.rs apps/dioxus/src/snapshots.rs apps/dioxus/src/lib.rs README.md docs/smoke-test.md
+git add apps/dioxus/src/screens/round_summary.rs apps/dioxus/src/snapshots.rs apps/dioxus/src/lib.rs README.md docs/smoke-test.md apps/dioxus/examples/live_check.rs
 git commit -m "feat(dioxus): round summary and winner; snapshots, README, smoke test"
 ```
 
 ### Task 13: Look at it
 
-- [ ] **Step 1: Run the app on a throwaway data folder**
+- [ ] **Step 1: Check the real window**
+
+Run: `cargo run -p hkf-dioxus --example live_check`
+Expected: `LIVE_CHECK ok {"violations":[],"home":"Hand, Knee & Foot","after_click":"New game","fonts":true}` and exit 0.
+If it hangs, or the app window is blank: run the app, right-click → Inspect (debug builds), and look in the console for Content-Security-Policy errors; compare `CSP` in `theme.rs` with Task 2.
+
+- [ ] **Step 2: Run the app on a throwaway data folder**
 
 Run: `HKF_DATA_DIR=$(mktemp -d) cargo run -p hkf-dioxus`
-Expected: a "Hand, Knee & Foot" window in Midnight felt. Play one round of each preset following `docs/smoke-test.md` steps 1–9 and note anything that looks or behaves wrong.
+Expected: a "Hand, Knee & Foot" window in Midnight felt. Follow `docs/smoke-test.md` and note anything that looks or behaves wrong.
 
-- [ ] **Step 2: Snapshot every screen**
+- [ ] **Step 3: Snapshot every screen**
 
 Run: `HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p hkf-dioxus write_snapshots -- --ignored`
 Expected: `home.html`, `new-game.html`, `scoreboard.html`, `score-round.html`, `summary.html` in that folder, each looking like the app when opened in a browser.

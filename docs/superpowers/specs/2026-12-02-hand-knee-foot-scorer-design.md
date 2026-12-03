@@ -219,8 +219,9 @@ the field (or the book index), and a human-readable message. Rules:
 - A `Wild` face is only allowed if the RuleSet has a Wild book type.
 - At most one team per round has `went_out`; at most one has `went_down_first`.
 - `went_out` is only valid if the team's books satisfy `required_books`
-  (counts by derived book type). The UI disables the toggle and shows what's missing,
-  e.g. "needs: 7s book".
+  (counts by derived book type). The toggle stays usable (a team may tick it before entering
+  its last book); while the requirement isn't met the UI shows what's missing, e.g.
+  "needs: 7s book", and Save stays disabled.
 - A round can be saved only when there are no issues. The core rejects invalid saves even if a UI
   doesn't check first.
 
