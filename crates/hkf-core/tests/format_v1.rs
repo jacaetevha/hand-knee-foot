@@ -65,7 +65,7 @@ fn preset_v1_round_trips() {
         .into_iter()
         .find(|p| p.id == PresetId::new(PRESET_ID))
         .expect("the custom preset is listed");
-    store.save_preset(&preset).unwrap();
+    store.save_preset_overwrite(&preset).unwrap();
     assert_eq!(read_json(&path), original);
 }
 

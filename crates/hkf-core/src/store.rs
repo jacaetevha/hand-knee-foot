@@ -465,13 +465,41 @@ impl Store {
         })
     }
 
-    pub fn save_preset(&self, rules: &RuleSet) -> Result<(), StoreError> {
+    /// A custom preset with its revision, for editing (spec §9). Built-ins
+    /// live in code and are never loaded from a file.
+    pub fn load_preset(&self, id: &PresetId) -> Result<Loaded<RuleSet>, StoreError> {
+        if Self::is_builtin_preset(id) {
+            return Err(StoreError::BuiltinReadOnly);
+        }
+        self.read_versioned(&self.preset_path(id)?)
+    }
+
+    /// Save if the file is still at `expected` (`Revision::absent()` for a
+    /// new preset); otherwise `Conflict` or `Deleted`, like games.
+    pub fn save_preset(
+        &self,
+        rules: &RuleSet,
+        expected: &Revision,
+    ) -> Result<Revision, StoreError> {
+        self.write_preset(rules, Some(expected))
+    }
+
+    /// Save whatever is on disk now (the conflict dialog's "Overwrite").
+    pub fn save_preset_overwrite(&self, rules: &RuleSet) -> Result<Revision, StoreError> {
+        self.write_preset(rules, None)
+    }
+
+    fn write_preset(
+        &self,
+        rules: &RuleSet,
+        expected: Option<&Revision>,
+    ) -> Result<Revision, StoreError> {
         if rules.builtin || Self::is_builtin_preset(&rules.id) {
             return Err(StoreError::BuiltinReadOnly);
         }
         rules.validate()?;
         let path = self.preset_path(&rules.id)?;
-        self.write_versioned(&path, rules, None).map(|_| ())
+        self.write_versioned(&path, rules, expected)
     }
 
     /// Games keep their own rules snapshot, so deleting a preset is always safe.
@@ -814,7 +842,7 @@ mod tests {
     fn presets_list_builtins_first_then_custom() {
         let (_dir, store) = store();
         let custom = hand_knee_and_foot().duplicate("Grandma's rules");
-        store.save_preset(&custom).unwrap();
+        store.save_preset(&custom, &Revision::absent()).unwrap();
         let listing = store.list_presets().unwrap();
         let presets = &listing.items;
         let names: Vec<&str> = presets.iter().map(|p| p.name.as_str()).collect();
@@ -846,13 +874,13 @@ mod tests {
     fn builtin_presets_are_read_only() {
         let (_dir, store) = store();
         assert!(matches!(
-            store.save_preset(&hand_and_foot()),
+            store.save_preset(&hand_and_foot(), &Revision::absent()),
             Err(StoreError::BuiltinReadOnly)
         ));
         let mut sneaky = hand_and_foot().duplicate("x");
         sneaky.id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
         assert!(matches!(
-            store.save_preset(&sneaky),
+            store.save_preset_overwrite(&sneaky),
             Err(StoreError::BuiltinReadOnly)
         ));
         let id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
@@ -863,13 +891,57 @@ mod tests {
     }
 
     #[test]
+    fn preset_saves_detect_changes_and_deletes_made_elsewhere() {
+        let (_dir, store) = store();
+        let mine = hand_knee_and_foot().duplicate("House rules");
+        store.save_preset(&mine, &Revision::absent()).unwrap();
+        let loaded = store.load_preset(&mine.id).unwrap();
+        assert_eq!(loaded.value, mine);
+
+        // Another app renames it first.
+        let mut theirs = loaded.value.clone();
+        theirs.name = "Their rules".into();
+        store.save_preset(&theirs, &loaded.revision).unwrap();
+        let mut edit = loaded.value.clone();
+        edit.going_out_bonus = 200;
+        assert!(matches!(
+            store.save_preset(&edit, &loaded.revision),
+            Err(StoreError::Conflict { .. })
+        ));
+        // Saving a new preset over an existing file is a conflict too.
+        assert!(matches!(
+            store.save_preset(&edit, &Revision::absent()),
+            Err(StoreError::Conflict { .. })
+        ));
+        let revision = store.save_preset_overwrite(&edit).unwrap();
+
+        // Deleted elsewhere: saving doesn't silently bring it back.
+        store.delete_preset(&mine.id).unwrap();
+        assert!(matches!(
+            store.save_preset(&edit, &revision),
+            Err(StoreError::Deleted { .. })
+        ));
+        assert!(matches!(
+            store.load_preset(&mine.id),
+            Err(StoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            store.load_preset(&PresetId::new(HAND_AND_FOOT_ID)),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+    }
+
+    #[test]
     fn invalid_presets_are_not_saved_and_presets_can_be_deleted() {
         let (_dir, store) = store();
         let mut bad = hand_and_foot().duplicate("Bad");
         bad.rounds.clear();
-        assert!(matches!(store.save_preset(&bad), Err(StoreError::Rules(_))));
+        assert!(matches!(
+            store.save_preset(&bad, &Revision::absent()),
+            Err(StoreError::Rules(_))
+        ));
         let good = hand_and_foot().duplicate("Good");
-        store.save_preset(&good).unwrap();
+        store.save_preset(&good, &Revision::absent()).unwrap();
         store.delete_preset(&good.id).unwrap();
         assert_eq!(store.list_presets().unwrap().items.len(), 2);
         assert!(matches!(
