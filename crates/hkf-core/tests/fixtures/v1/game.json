@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "data": {
+    "id": "00000000-0000-0000-0000-000000000031",
+    "created_at": "2026-12-02T19:00:00Z",
+    "updated_at": "2026-12-02T21:00:00Z",
+    "finished_at": "2026-12-02T21:00:00Z",
+    "rules": {
+      "id": "builtin-hkf",
+      "name": "Hand, Knee & Foot",
+      "builtin": true,
+      "rounds": [
+        {
+          "meld_minimum": 50,
+          "optional": false
+        },
+        {
+          "meld_minimum": 90,
+          "optional": false
+        },
+        {
+          "meld_minimum": 120,
+          "optional": false
+        },
+        {
+          "meld_minimum": 150,
+          "optional": false
+        },
+        {
+          "meld_minimum": 180,
+          "optional": true
+        }
+      ],
+      "piles": [
+        "hand",
+        "knee",
+        "foot"
+      ],
+      "card_values": {
+        "joker": 50,
+        "two": 20,
+        "ace": 20,
+        "eight_to_king": 10,
+        "four_to_seven": 5,
+        "black_three": 5
+      },
+      "red_three": {
+        "laid_down": 100,
+        "caught": -100
+      },
+      "book_size": 7,
+      "max_wilds_in_dirty": 3,
+      "book_types": [
+        {
+          "id": "clean",
+          "label": "Clean",
+          "color": "red",
+          "points": 500,
+          "kind": "clean",
+          "allow_wilds": false
+        },
+        {
+          "id": "dirty",
+          "label": "Dirty",
+          "color": "black",
+          "points": 300,
+          "kind": "dirty",
+          "allow_wilds": false
+        },
+        {
+          "id": "wild",
+          "label": "Wild",
+          "color": "gold",
+          "points": 1500,
+          "kind": "wild",
+          "allow_wilds": false
+        },
+        {
+          "id": "fives",
+          "label": "5s",
+          "color": "blue",
+          "points": 1000,
+          "kind": "special",
+          "allow_wilds": false
+        },
+        {
+          "id": "sevens",
+          "label": "7s",
+          "color": "green",
+          "points": 1000,
+          "kind": "special",
+          "allow_wilds": false
+        }
+      ],
+      "special_ranks": [
+        {
+          "rank": "five",
+          "book_type": "fives"
+        },
+        {
+          "rank": "seven",
+          "book_type": "sevens"
+        }
+      ],
+      "required_books": [
+        {
+          "book_type": "clean",
+          "count": 1
+        },
+        {
+          "book_type": "dirty",
+          "count": 1
+        },
+        {
+          "book_type": "wild",
+          "count": 1
+        },
+        {
+          "book_type": "fives",
+          "count": 1
+        },
+        {
+          "book_type": "sevens",
+          "count": 1
+        }
+      ],
+      "going_out_bonus": 100,
+      "going_down_first_bonus": 100,
+      "notes": "Making book: one clean, one dirty, one wild-card, one 5s and one 7s book are required before going out. Dirty books may contain at most 3 wild cards."
+    },
+    "teams": [
+      {
+        "id": "00000000-0000-0000-0000-000000000021",
+        "name": "Kim & Jason",
+        "players": [
+          "00000000-0000-0000-0000-000000000010",
+          "00000000-0000-0000-0000-000000000011"
+        ]
+      },
+      {
+        "id": "00000000-0000-0000-0000-000000000022",
+        "name": "Pat & Lee",
+        "players": [
+          "00000000-0000-0000-0000-000000000012",
+          "00000000-0000-0000-0000-000000000013"
+        ]
+      }
+    ],
+    "rounds": [
+      {
+        "entries": [
+          {
+            "team": "00000000-0000-0000-0000-000000000021",
+            "books": [
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "eight"
+                },
+                "twos": 0,
+                "jokers": 0
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "king"
+                },
+                "twos": 2,
+                "jokers": 1
+              },
+              {
+                "face": {
+                  "kind": "wild"
+                },
+                "twos": 0,
+                "jokers": 7
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "five"
+                },
+                "twos": 0,
+                "jokers": 0
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "seven"
+                },
+                "twos": 0,
+                "jokers": 0
+              }
+            ],
+            "red_threes_laid": 2,
+            "red_threes_caught": 0,
+            "other_table_points": 85,
+            "held_points": 0,
+            "went_down_first": true,
+            "went_out": false
+          },
+          {
+            "team": "00000000-0000-0000-0000-000000000022",
+            "books": [
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "ace"
+                },
+                "twos": 0,
+                "jokers": 0
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "nine"
+                },
+                "twos": 3,
+                "jokers": 0
+              },
+              {
+                "face": {
+                  "kind": "wild"
+                },
+                "twos": 1,
+                "jokers": 6
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "five"
+                },
+                "twos": 0,
+                "jokers": 0
+              },
+              {
+                "face": {
+                  "kind": "rank",
+                  "rank": "seven"
+                },
+                "twos": 0,
+                "jokers": 0
+              }
+            ],
+            "red_threes_laid": 1,
+            "red_threes_caught": 1,
+            "other_table_points": 60,
+            "held_points": 135,
+            "went_down_first": false,
+            "went_out": true
+          }
+        ]
+      }
+    ]
+  }
+}
