@@ -5,7 +5,8 @@ for macOS, Linux and Windows.
 
 - `crates/hkf-core`: all rules, scoring, validation and saving (no UI).
 - `apps/dioxus`: the Dioxus desktop app.
-- `shared/theme`: the Midnight felt stylesheet and bundled fonts, shared by the apps.
+- `shared/theme`: the Midnight felt stylesheet, the theme preview page and the bundled
+  fonts, shared by the apps.
 
 ## Run it
 
@@ -33,15 +34,16 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-To check the real window (it renders, navigates, loads the fonts, and the
-Content-Security-Policy blocks nothing it needs), run:
+To check the real window (it renders, navigates, loads the fonts, previews and switches
+themes, and the Content-Security-Policy blocks nothing it needs), run:
 
 ```sh
 cargo run -p hkf-dioxus --example live_check
 ```
 
-It prints `LIVE_CHECK ok …` and exits 0. If it hangs, the webview never answered: check the
-CSP in `apps/dioxus/src/theme.rs` first.
+It prints `LIVE_CHECK ok …` and exits 0 within about 30 seconds. If it prints
+`LIVE_CHECK FAILED timeout`, the webview never answered: check the CSP in
+`apps/dioxus/src/theme.rs` first.
 
 To look at every screen without clicking through the app, write them as HTML files and
 open them in a browser:
@@ -52,8 +54,21 @@ HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p hkf-dioxus write_snapshots -- 
 
 Before a release, run through [the smoke test](docs/smoke-test.md) on each platform.
 
-**Part 1 limits:** History, Players & Stats, the Rules editor, the Themes manager and Settings
-come in part 2. Until then, Home only offers the most recent unfinished game; older and
-finished games are saved but can't be opened from the app yet.
+## Themes
+
+A theme is one CSS file that overrides Midnight felt's design tokens (the variables at the
+top of `shared/theme/base.css`); anything it leaves out keeps the Midnight felt value.
+Upload one from **Themes**. An optional first comment names it:
+
+```css
+/* @name Ocean  @author You */
+:root {
+  --bg: #0d1b2a;
+  --accent: #3fa7d6;
+}
+```
+
+Themes can't load anything from the internet (no `@import`, only `data:` URLs and relative
+paths), and the app's Content-Security-Policy blocks remote content anyway.
 
 Fonts: Inter and Playfair Display, under the SIL Open Font License (`shared/theme/fonts`).

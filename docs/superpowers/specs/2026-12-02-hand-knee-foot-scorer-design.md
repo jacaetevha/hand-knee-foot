@@ -292,7 +292,8 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   always offer "Reset to Midnight felt", and the app can be started with `--reset-theme`.
 - Optional metadata header: `/* @name Ocean  @author Jason */`. Without it, the name comes from the
   filename.
-- **Upload:** a file picker (`rfd` in Dioxus, the dialog plugin in Tauri) chooses a file, and the
+- **Upload:** a file picker (Dioxus desktop's `<input type="file">`, which uses `rfd`; the dialog
+  plugin in Tauri) chooses a file, and the
   core validates it with `lightningcss`. It rejects files that fail to parse, use `@import`,
   contain `</style`, or reference anything other than `data:` URLs and relative paths (themes must
   work offline and not fetch remote content). Valid files are copied to `themes/<slug>.css`.
@@ -375,7 +376,10 @@ soft gold glow on the leader).
 
 - `ValidationIssue` — one field-addressable round-entry problem. `validate_round` returns
   `Vec<ValidationIssue>`; a rejected save returns `ValidationError(Vec<ValidationIssue>)`.
-- `RulesError` — invalid RuleSet (first problem found).
+- `RulesError` — invalid RuleSet. `validate` returns the first problem, `validate_all` every
+  one; `field()` names the part of the RuleSet it belongs to (`RulesField`).
+- `BookError` — why a book is invalid (no natural card, too many wilds, …); `field()` says
+  whether the face or the wild-card counts need fixing (`BookField`).
 - `GameError` — invalid teams, finished game, no such round, `Rules(..)`, `Validation(..)`.
 - `RosterError` — `EmptyName`, `DuplicateName`, `NotFound`.
 - `StoreError` — `Io`, `Parse`, `Conflict`, `Deleted`, `UnsupportedSchema`, `NotFound`,
@@ -389,18 +393,16 @@ conflict dialog. Tauri commands map errors to a serializable `{ kind, message, d
 
 ### Known follow-ups for the UI phases
 
-- **Rules editor feedback:** add `RuleSet::validate_all() -> Vec<RulesError>` and a field mapping
-  for each error (like `Field` for rounds), so neither UI maps errors to form fields itself.
-- `evaluate_book` returns a `String` error; a structured `BookError` would let the UI highlight
-  the right control.
+Done in phase 2b: `RuleSet::validate_all()` with `RulesError::field()` → `RulesField`; the
+structured `BookError` with `field()` → `BookField` (`Face` or `Wilds`); stable team keys in
+New Game; roster and theme changes go through `AppState` (`change_roster`, `switch_theme`).
+
+Still open:
+
 - `Game::new` could apply `default_team_name` to blank team names so both apps agree.
-- **Dioxus part 2:** game screens load their game once per mount (`use_game`); any navigation
-  between two routes of the same screen (e.g. History → another game's Scoreboard while one is
-  open, or next/previous round) must key the screen by `id`/`index` or reload on change.
-  Players & Stats and theme switching must write through `AppState` (`roster`, `theme_css`) and
-  reuse `RosterSession`'s reload-and-retry, so open screens never show stale names.
-  New Game's team drafts need stable ids (not indexes) as keys before teams can be removed
-  mid-typing without moving half-typed search text.
+- **Dioxus:** game screens load their game once per mount (`use_game`). No route in phase 2
+  goes from one game or round to another on the same screen; anything that does (e.g.
+  next/previous round) must key the screen by `id`/`index` or reload on change.
 
 ## 11. Delivery phases
 

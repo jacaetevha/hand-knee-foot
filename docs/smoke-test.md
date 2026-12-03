@@ -6,8 +6,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
 
 ## Dioxus app
 
-0. `cargo run -p hkf-dioxus --example live_check` prints `LIVE_CHECK ok`. If it hangs or the
-   app window is blank, open the webview's devtools (right-click → Inspect, in debug builds)
+0. `cargo run -p hkf-dioxus --example live_check` prints `LIVE_CHECK ok`. If it prints
+   `LIVE_CHECK FAILED timeout` or the app window is blank, open the webview's devtools (right-click → Inspect, in debug builds)
    and look for Content-Security-Policy errors in the console.
 1. The window opens on Home in Midnight felt: green felt, gold accents, serif headings.
    No Resume card yet.
@@ -41,4 +41,28 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     in one, then save in the other: a dialog offers "Reload theirs" or "Overwrite with mine".
     Try both. If you were editing a round, "Reload theirs" keeps what you typed.
 12. Resize the window to its minimum width: score columns stack instead of overflowing.
-13. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.
+13. **Navigation:** every page's top bar links to History, Players & Stats, Rules, Themes and
+    Settings; the current page's link is highlighted. Home also shows them as tiles. While
+    scoring a round or editing rules the links are hidden, so only Cancel (which asks) leaves.
+14. **History:** the finished game shows "Finished" and the winner with 🏆; the game in
+    progress shows its round. "View" / "Resume" open the scoreboard. "Delete…" asks first;
+    "Keep" cancels, "Delete" removes it (and Home's Resume card goes too, if it was that game).
+15. **Players & Stats:** add a player; adding the same name again (any case) is refused with a
+    message. Rename a player: the new name shows on the Scoreboard and History. Archive one:
+    they leave the list and New Game's suggestions, and appear under "Archived players" with
+    Restore. Stats list finished games only; the rules filter narrows them.
+16. **Rules:** built-ins have only Duplicate. Duplicate Hand, Knee & Foot: the copy opens in
+    the editor. Clear the name: "the rule set needs a name" appears under Name and Save is
+    disabled. Make round 2 optional: a message appears under Rounds. Remove the 5s book type:
+    its special rank and requirement go with it. Change a bonus to a negative number by
+    typing "-" first. Cancel asks before discarding. Save, then start a New Game: the copy
+    is offered. Delete it from Rules ("Delete…" asks first); games played with it still open.
+17. **Themes:** save this as `ocean.css` and upload it with "Upload a theme…":
+    `/* @name Ocean */ :root { --bg: #0d1b2a; --bg-elevated: #14283b; --accent: #3fa7d6; }`.
+    Its preview shows blue; Midnight felt's shows gold. "Use" switches the whole app at once
+    and survives a restart. Upload a file containing `@import url("https://example.com/x.css");`:
+    it is refused with a message. "Reset to Midnight felt" switches back. Delete Ocean while
+    it is in use: the app returns to Midnight felt.
+18. **Settings:** the theme menu switches themes too. "Open data folder" opens the folder in
+    the system's file browser, and it holds `games/`, `presets/`, `themes/` and `roster.json`.
+19. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.
