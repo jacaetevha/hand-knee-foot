@@ -14,6 +14,7 @@ pub mod ids;
 pub mod presets;
 pub mod rules;
 pub mod scoring;
+pub mod validate;
 
 /// `n` cards worth `value` each, saturating.
 pub(crate) fn pts(n: u32, value: i32) -> Points {
