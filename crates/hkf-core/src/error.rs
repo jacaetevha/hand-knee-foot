@@ -47,6 +47,46 @@ pub enum RulesError {
     ZeroRequiredBooks(String),
 }
 
+impl RulesError {
+    /// The rule-editor field (or section) this problem belongs to.
+    pub fn field(&self) -> RulesField {
+        match self {
+            RulesError::EmptyName => RulesField::Name,
+            RulesError::NoRounds
+            | RulesError::FirstRoundOptional
+            | RulesError::OptionalBeforeRequired(_) => RulesField::Rounds,
+            RulesError::NoPiles | RulesError::DuplicatePile => RulesField::Piles,
+            RulesError::BookSizeTooSmall => RulesField::BookSize,
+            RulesError::TooManyWildsAllowed => RulesField::MaxWildsInDirty,
+            RulesError::UnnamedBookType
+            | RulesError::DuplicateBookType(_)
+            | RulesError::WrongKindCount { .. }
+            | RulesError::MultipleWild => RulesField::BookTypes,
+            RulesError::SpecialRankNotSpecial { .. }
+            | RulesError::DuplicateSpecialRank(_)
+            | RulesError::UnmappedSpecialType(_) => RulesField::SpecialRanks,
+            RulesError::UnknownRequiredBook(_)
+            | RulesError::DuplicateRequiredBook(_)
+            | RulesError::ZeroRequiredBooks(_) => RulesField::RequiredBooks,
+        }
+    }
+}
+
+/// Which part of a `RuleSet` a `RulesError` points at, so both UIs can put
+/// the message next to the right control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RulesField {
+    Name,
+    Rounds,
+    Piles,
+    BookSize,
+    MaxWildsInDirty,
+    BookTypes,
+    SpecialRanks,
+    RequiredBooks,
+}
+
 /// Which part of a round entry a validation issue points at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

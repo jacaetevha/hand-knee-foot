@@ -103,52 +103,68 @@ pub struct RuleSet {
 }
 
 impl RuleSet {
-    /// Check every invariant in spec §3.1.
+    /// Check every invariant in spec §3.1; the first problem found.
     pub fn validate(&self) -> Result<(), RulesError> {
+        match self.validate_all().into_iter().next() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// Every problem at once, in form order, so an editor can show each one
+    /// next to its field (`RulesError::field`). Empty means valid.
+    pub fn validate_all(&self) -> Vec<RulesError> {
+        let mut errors = Vec::new();
+        let mut report = |error: RulesError| {
+            if !errors.contains(&error) {
+                errors.push(error);
+            }
+        };
+
         if self.name.trim().is_empty() {
-            return Err(RulesError::EmptyName);
+            report(RulesError::EmptyName);
         }
-        if self.rounds.is_empty() {
-            return Err(RulesError::NoRounds);
-        }
-        if self.rounds[0].optional {
-            return Err(RulesError::FirstRoundOptional);
+        match self.rounds.first() {
+            None => report(RulesError::NoRounds),
+            Some(first) if first.optional => report(RulesError::FirstRoundOptional),
+            Some(_) => {}
         }
         let mut seen_optional = false;
         for (i, round) in self.rounds.iter().enumerate() {
             if round.optional {
                 seen_optional = true;
             } else if seen_optional {
-                return Err(RulesError::OptionalBeforeRequired(i + 1));
+                report(RulesError::OptionalBeforeRequired(i + 1));
+                break;
             }
         }
         if self.piles.is_empty() {
-            return Err(RulesError::NoPiles);
+            report(RulesError::NoPiles);
         }
         let mut piles = HashSet::new();
         if !self.piles.iter().all(|p| piles.insert(*p)) {
-            return Err(RulesError::DuplicatePile);
+            report(RulesError::DuplicatePile);
         }
         if self.book_size < 3 {
-            return Err(RulesError::BookSizeTooSmall);
+            report(RulesError::BookSizeTooSmall);
         }
         if self.max_wilds_in_dirty >= self.book_size {
-            return Err(RulesError::TooManyWildsAllowed);
+            report(RulesError::TooManyWildsAllowed);
         }
 
         let mut ids = HashSet::new();
         for book in &self.book_types {
             if book.id.as_str().trim().is_empty() || book.label.trim().is_empty() {
-                return Err(RulesError::UnnamedBookType);
+                report(RulesError::UnnamedBookType);
             }
             if !ids.insert(&book.id) {
-                return Err(RulesError::DuplicateBookType(book.id.to_string()));
+                report(RulesError::DuplicateBookType(book.id.to_string()));
             }
         }
         for kind in [BookKind::Clean, BookKind::Dirty] {
             let found = self.book_types.iter().filter(|b| b.kind == kind).count();
             if found != 1 {
-                return Err(RulesError::WrongKindCount {
+                report(RulesError::WrongKindCount {
                     kind: kind.label().to_string(),
                     found,
                 });
@@ -161,7 +177,7 @@ impl RuleSet {
             .count()
             > 1
         {
-            return Err(RulesError::MultipleWild);
+            report(RulesError::MultipleWild);
         }
 
         let mut ranks = HashSet::new();
@@ -170,13 +186,13 @@ impl RuleSet {
                 .book_type(&special.book_type)
                 .is_some_and(|b| b.kind == BookKind::Special);
             if !is_special {
-                return Err(RulesError::SpecialRankNotSpecial {
+                report(RulesError::SpecialRankNotSpecial {
                     rank: special.rank.label().to_string(),
                     book_type: special.book_type.to_string(),
                 });
             }
             if !ranks.insert(special.rank) {
-                return Err(RulesError::DuplicateSpecialRank(
+                report(RulesError::DuplicateSpecialRank(
                     special.rank.label().to_string(),
                 ));
             }
@@ -187,23 +203,23 @@ impl RuleSet {
             .filter(|b| b.kind == BookKind::Special)
         {
             if !self.special_ranks.iter().any(|s| s.book_type == book.id) {
-                return Err(RulesError::UnmappedSpecialType(book.id.to_string()));
+                report(RulesError::UnmappedSpecialType(book.id.to_string()));
             }
         }
         let mut required_ids = HashSet::new();
         for required in &self.required_books {
             let id = required.book_type.to_string();
             if self.book_type(&required.book_type).is_none() {
-                return Err(RulesError::UnknownRequiredBook(id));
+                report(RulesError::UnknownRequiredBook(id.clone()));
             }
             if !required_ids.insert(&required.book_type) {
-                return Err(RulesError::DuplicateRequiredBook(id));
+                report(RulesError::DuplicateRequiredBook(id.clone()));
             }
             if required.count == 0 {
-                return Err(RulesError::ZeroRequiredBooks(id));
+                report(RulesError::ZeroRequiredBooks(id));
             }
         }
-        Ok(())
+        errors
     }
 
     pub fn book_type(&self, id: &BookTypeId) -> Option<&BookType> {
@@ -241,6 +257,7 @@ impl RuleSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::RulesField;
     use crate::presets::{hand_and_foot, hand_knee_and_foot};
 
     #[test]
@@ -365,6 +382,35 @@ mod tests {
             r.validate(),
             Err(RulesError::ZeroRequiredBooks("clean".into()))
         );
+    }
+
+    #[test]
+    fn validate_all_reports_every_problem_with_its_field() {
+        let mut rules = hand_knee_and_foot();
+        assert!(rules.validate_all().is_empty());
+        rules.name = " ".into();
+        rules.book_size = 2;
+        rules.required_books[0].count = 0;
+        let errors = rules.validate_all();
+        assert_eq!(
+            errors.iter().map(RulesError::field).collect::<Vec<_>>(),
+            [
+                RulesField::Name,
+                RulesField::BookSize,
+                RulesField::MaxWildsInDirty,
+                RulesField::RequiredBooks,
+            ]
+        );
+        // `validate` still gives the first one.
+        assert_eq!(rules.validate(), Err(RulesError::EmptyName));
+    }
+
+    #[test]
+    fn validate_all_reports_a_repeated_problem_once() {
+        let mut rules = hand_and_foot();
+        rules.book_types[0].label = String::new();
+        rules.book_types[1].label = String::new();
+        assert_eq!(rules.validate_all(), [RulesError::UnnamedBookType]);
     }
 
     #[test]
