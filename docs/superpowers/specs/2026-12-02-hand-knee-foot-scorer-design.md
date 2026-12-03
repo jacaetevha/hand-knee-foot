@@ -63,6 +63,8 @@ Principles:
   inputs to the core and render what it returns. Scoring logic is tested once.
 - **One data directory shared by both apps**, resolved with the `directories` crate
   (`ProjectDirs::from("", "", "HandKneeFoot")`). A game started in one app is visible in the other.
+  The `HKF_DATA_DIR` environment variable points either app at another folder (trying things out,
+  manual testing) without touching real games.
 - **One shared stylesheet** (`shared/theme/base.css`) used by both frontends, so they look identical.
   Components style themselves only through CSS custom properties (tokens), which is what makes
   themes possible.
@@ -395,7 +397,11 @@ conflict dialog. Tauri commands map errors to a serializable `{ kind, message, d
 ## 11. Delivery phases
 
 1. `hkf-core` with full tests (no UI).
-2. Dioxus app on top of the finished core.
+2. Dioxus app on top of the finished core, in two plans:
+   - **2a, playable scorer:** Home (Resume), New Game, Scoreboard, Score Round with the card
+     counter, Round summary and winner; Midnight felt; conflict dialog.
+   - **2b, the rest:** History, Players & Stats, the Rules editor (with `RuleSet::validate_all`
+     and the structured `BookError` from the known follow-ups), the Themes manager, Settings.
 3. Tauri app on top of the same core.
 
 Each phase gets its own implementation plan.
