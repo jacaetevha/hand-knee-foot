@@ -6,3 +6,11 @@
 /// Score points. Signed (scores can be negative) and 64-bit, with saturating
 /// arithmetic throughout so that no input can overflow.
 pub type Points = i64;
+
+pub mod cards;
+pub mod ids;
+
+/// `n` cards worth `value` each, saturating.
+pub(crate) fn pts(n: u32, value: i32) -> Points {
+    Points::from(n).saturating_mul(Points::from(value))
+}
