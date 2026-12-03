@@ -6,6 +6,7 @@ rust-version = "1.88"
 
 [dependencies]
 chrono = { version = "0.4.45", features = ["serde"] }
+cssparser = "0.37"
 directories = "6.0.0"
 lightningcss = "1.0.0-alpha.72"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,6 +1,7 @@
 //! Theme metadata and CSS validation. Themes are CSS files that override the
 //! design tokens declared in the apps' base stylesheet.
 
+use cssparser::{Parser, ParserInput, Token};
 use lightningcss::rules::CssRule;
 use lightningcss::stylesheet::{ParserOptions, StyleSheet};
 use serde::{Deserialize, Serialize};
@@ -37,9 +38,21 @@ pub fn parse_meta(css: &str) -> (Option<String>, Option<String>) {
     (tag_value(comment, "@name"), tag_value(comment, "@author"))
 }
 
+const META_TAGS: [&str; 2] = ["@name", "@author"];
+
+/// The text after `tag` up to the next known tag or the end of the line.
 fn tag_value(comment: &str, tag: &str) -> Option<String> {
-    let rest = &comment[comment.find(tag)? + tag.len()..];
-    let end = rest.find(['@', '\n']).unwrap_or(rest.len());
+    let start = comment
+        .match_indices(tag)
+        .map(|(i, _)| i + tag.len())
+        .find(|&end| !comment[end..].starts_with(|c: char| c.is_ascii_alphanumeric()))?;
+    let rest = &comment[start..];
+    let end = META_TAGS
+        .iter()
+        .filter_map(|t| rest.find(t))
+        .chain(rest.find('\n'))
+        .min()
+        .unwrap_or(rest.len());
     let value = rest[..end].trim().trim_end_matches('*').trim();
     (!value.is_empty()).then(|| value.to_string())
 }
@@ -63,9 +76,22 @@ pub fn slugify(name: &str) -> String {
 }
 
 /// Reject CSS that does not parse, uses `@import`, or loads remote resources.
+/// Reject CSS that does not parse, uses `@import`, or references anything other
+/// than `data:` URLs and relative paths.
+///
+/// This is a friendly first check; the apps' Content-Security-Policy is the
+/// real enforcement point. It works on decoded tokens rather than raw text so
+/// that CSS escapes (`u\72l(`, `"\68ttps:"`) can't hide a URL, and it checks
+/// every string as well as every `url()`, because `image-set("…")`, `src("…")`
+/// and `var()` substitution can all turn a plain string into a fetch.
 pub fn validate_css(css: &str) -> Result<(), ThemeError> {
-    let sheet = StyleSheet::parse(css, ParserOptions::default())
-        .map_err(|e| ThemeError::Parse(e.to_string()))?;
+    let sheet = StyleSheet::parse(css, ParserOptions::default()).map_err(|e| {
+        let message = e.kind.to_string();
+        ThemeError::Parse(match e.loc {
+            Some(loc) => format!("{message} (line {}, column {})", loc.line + 1, loc.column),
+            None => message,
+        })
+    })?;
     if sheet
         .rules
         .0
@@ -74,23 +100,70 @@ pub fn validate_css(css: &str) -> Result<(), ThemeError> {
     {
         return Err(ThemeError::ForbiddenImport);
     }
-    if let Some(url) = find_remote_url(css) {
-        return Err(ThemeError::RemoteUrl(url));
+    let mut input = ParserInput::new(css);
+    let mut parser = Parser::new(&mut input);
+    let mut found = None;
+    scan_tokens(&mut parser, &mut found);
+    match found {
+        Some(url) => Err(ThemeError::RemoteUrl(url)),
+        None => Ok(()),
     }
-    Ok(())
 }
 
-fn find_remote_url(css: &str) -> Option<String> {
-    let lower = css.to_ascii_lowercase();
-    lower.match_indices("url(").find_map(|(i, _)| {
-        let rest = lower[i + 4..].trim_start().trim_start_matches(['"', '\'']);
-        let remote =
-            rest.starts_with("http:") || rest.starts_with("https:") || rest.starts_with("//");
-        remote.then(|| {
-            let end = rest.find([')', '"', '\'', ' ']).unwrap_or(rest.len());
-            rest[..end].to_string()
-        })
-    })
+/// Walk every token, descending into blocks and functions, and record the first
+/// URL-like value that isn't allowed.
+fn scan_tokens(parser: &mut Parser<'_, '_>, found: &mut Option<String>) {
+    while found.is_none() {
+        let Ok(token) = parser.next_including_whitespace_and_comments() else {
+            return;
+        };
+        match token.clone() {
+            Token::UnquotedUrl(value) | Token::QuotedString(value) | Token::BadUrl(value) => {
+                if !is_allowed_reference(&value) {
+                    *found = Some(value.to_string());
+                }
+            }
+            Token::Function(_)
+            | Token::ParenthesisBlock
+            | Token::SquareBracketBlock
+            | Token::CurlyBracketBlock => {
+                let _ = parser.parse_nested_block(|nested| {
+                    scan_tokens(nested, found);
+                    Ok::<(), cssparser::ParseError<'_, ()>>(())
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Allowlist: `data:` URLs and relative paths. Normalized the way a browser's
+/// URL parser would (trim C0/space, drop tab/CR/LF, `\` → `/`) before checking.
+fn is_allowed_reference(raw: &str) -> bool {
+    let value: String = raw
+        .trim_matches(|c: char| c <= ' ')
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+        .map(|c| if c == '\\' { '/' } else { c })
+        .collect();
+    if value.starts_with("//") {
+        return false;
+    }
+    match scheme(&value) {
+        Some(scheme) => scheme.eq_ignore_ascii_case("data"),
+        None => true,
+    }
+}
+
+/// The URL scheme, if `value` starts with one (`letter (letter|digit|+|-|.)* ":"`).
+fn scheme(value: &str) -> Option<&str> {
+    let colon = value.find(':')?;
+    let candidate = &value[..colon];
+    let mut chars = candidate.chars();
+    let first = chars.next()?;
+    (first.is_ascii_alphabetic()
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
+    .then_some(candidate)
 }
 
 #[cfg(test)]
@@ -148,6 +221,58 @@ mod tests {
             validate_css("@import url(foo.css); :root{}"),
             Err(ThemeError::ForbiddenImport)
         );
+    }
+
+    #[test]
+    fn rejects_escaped_and_disguised_remote_urls() {
+        let bypasses = [
+            r":root{--x:u\72l(https://e.com/a)}",
+            r#":root{--x:url("\68ttps://e.com/a")}"#,
+            r":root{--x:url(\68ttps://e.com/a)}",
+            r#":root{--x:url(" https://e.com/a")}"#,
+            r#":root{--x:url("ht\9tps://e.com/a")}"#,
+            r#":root{--x:url("\\\\e.com/a")}"#,
+            r#":root{--x:url("/\\e.com/a")}"#,
+            r#"body{background-image:image-set("https://e.com/a" 1x)}"#,
+            r#"body{background-image:-webkit-image-set("https://e.com/a" 1x)}"#,
+            r#":root{--x:"https://e.com/a"}"#,
+            r#"@font-face{font-family:X;src:url(HTTPS://E.COM/F.WOFF2)}"#,
+            r":root{--x:url(ftp://e.com/a)}",
+            r":root{--x:url(file:///etc/passwd)}",
+            r":root{--x:url(blob:https://e.com/a)}",
+        ];
+        for css in bypasses {
+            assert!(
+                matches!(validate_css(css), Err(ThemeError::RemoteUrl(_))),
+                "should reject: {css}"
+            );
+        }
+    }
+
+    #[test]
+    fn allows_local_resources_and_ordinary_strings() {
+        validate_css(r#":root{--font-body:"Segoe UI", sans-serif}"#).unwrap();
+        validate_css(r#":root{--bg-image:url("felt.png")}"#).unwrap();
+        validate_css(r#":root{--bg-image:url("./img/felt.png")}"#).unwrap();
+        validate_css(r#":root{--bg-image:url("data:image/svg+xml;utf8,<svg/>")}"#).unwrap();
+    }
+
+    #[test]
+    fn parse_errors_use_one_based_lines() {
+        let Err(ThemeError::Parse(msg)) = validate_css("a{}\nthis is not css") else {
+            panic!("expected a parse error")
+        };
+        assert!(msg.contains("line 2"), "{msg}");
+    }
+
+    #[test]
+    fn meta_values_may_contain_at_signs() {
+        let css = "/* @name Ocean @author jason@example.com */";
+        assert_eq!(
+            parse_meta(css),
+            (Some("Ocean".into()), Some("jason@example.com".into()))
+        );
+        assert_eq!(parse_meta("/* @names Nope */"), (None, None));
     }
 
     #[test]

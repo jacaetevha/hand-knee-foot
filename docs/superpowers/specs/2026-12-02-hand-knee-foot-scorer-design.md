@@ -291,6 +291,11 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   core validates it with `lightningcss`. It rejects files that fail to parse, use `@import`, or
   reference `http(s):` URLs (themes must work offline and not fetch remote content). Valid files are
   copied to `themes/<slug>.css`. Errors show the parser message.
+- **Content-Security-Policy (both apps, including preview iframes):** no remote hosts, e.g.
+  `default-src 'self'; img-src 'self' data: <asset>; font-src 'self' data: <asset>;
+  style-src 'self' 'unsafe-inline'`. The CSP is the real enforcement point; the core's theme
+  validation (decoded CSS tokens, allowlist of `data:` URLs and relative paths, checked in
+  every `url()` and every string) is a friendly first check.
 - **Theme manager:** a grid of previews. Each preview is an `<iframe srcdoc>` containing
   `preview.html` (a sample mini-scoreboard) + `base.css` + that theme, so previews are isolated from
   each other and from the app. Relative URLs don't resolve inside `srcdoc`, so the CSS is inlined

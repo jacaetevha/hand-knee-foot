@@ -81,6 +81,10 @@ impl Game {
         if teams.len() < 2 {
             return Err(GameError::NeedTwoTeams);
         }
+        let mut team_ids = HashSet::new();
+        if !teams.iter().all(|t| team_ids.insert(t.id)) {
+            return Err(GameError::DuplicateTeamId);
+        }
         let mut players = HashSet::new();
         for (i, team) in teams.iter().enumerate() {
             if team.players.is_empty() {
@@ -303,6 +307,16 @@ mod tests {
         assert_eq!(
             Game::new(rules, two_teams(), now()).unwrap_err(),
             GameError::Rules(RulesError::NoRounds)
+        );
+    }
+
+    #[test]
+    fn new_game_rejects_duplicate_team_ids() {
+        let mut teams = two_teams();
+        teams[1].id = teams[0].id;
+        assert_eq!(
+            Game::new(hand_and_foot(), teams, now()).unwrap_err(),
+            GameError::DuplicateTeamId
         );
     }
 

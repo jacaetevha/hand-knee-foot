@@ -87,6 +87,8 @@ pub enum GameError {
     EmptyTeam(usize),
     #[error("a player can only be on one team")]
     PlayerOnTwoTeams,
+    #[error("two teams have the same id")]
+    DuplicateTeamId,
     #[error("the game is already finished")]
     AlreadyFinished,
     #[error("every round in these rules has been played")]

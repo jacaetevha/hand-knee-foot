@@ -15,7 +15,8 @@ pub struct PlayerStats {
     pub games_played: u32,
     /// Rank 1 at the end of the game; ties count.
     pub wins: u32,
-    pub win_pct: f64,
+    /// Fraction of games won, 0.0–1.0.
+    pub win_rate: f64,
     pub rounds_played: u32,
     pub total_round_points: Points,
     pub avg_round_score: f64,
@@ -31,7 +32,7 @@ impl PlayerStats {
             player,
             games_played: 0,
             wins: 0,
-            win_pct: 0.0,
+            win_rate: 0.0,
             rounds_played: 0,
             total_round_points: 0,
             avg_round_score: 0.0,
@@ -91,7 +92,7 @@ pub fn compute_stats(games: &[Game], preset_name: Option<&str>) -> Vec<PlayerSta
         .into_values()
         .map(|mut s| {
             let games = f64::from(s.games_played.max(1));
-            s.win_pct = f64::from(s.wins) / games;
+            s.win_rate = f64::from(s.wins) / games;
             s.books_per_game = f64::from(s.books) / games;
             s.avg_round_score = if s.rounds_played == 0 {
                 0.0
@@ -196,7 +197,7 @@ mod tests {
 
         let p1 = of(&stats, p[0]);
         assert_eq!((p1.games_played, p1.wins), (2, 2));
-        assert_eq!(p1.win_pct, 1.0);
+        assert_eq!(p1.win_rate, 1.0);
         assert_eq!(p1.rounds_played, 5);
         assert_eq!(p1.total_round_points, 1070);
         assert_eq!(p1.avg_round_score, 214.0);

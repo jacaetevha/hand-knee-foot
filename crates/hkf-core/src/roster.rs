@@ -48,6 +48,7 @@ impl Roster {
 
     pub fn rename(&mut self, id: PlayerId, name: &str) -> Result<(), RosterError> {
         let name = clean_name(name)?;
+        self.get(id).ok_or(RosterError::NotFound)?;
         if self.find_active_by_name(name).is_some_and(|p| p.id != id) {
             return Err(RosterError::DuplicateName(name.to_string()));
         }
@@ -144,6 +145,10 @@ mod tests {
         assert_eq!(roster.get(a).unwrap().name, "PAT");
         assert_eq!(
             roster.rename(PlayerId::new(), "X"),
+            Err(RosterError::NotFound)
+        );
+        assert_eq!(
+            roster.rename(PlayerId::new(), "lee"),
             Err(RosterError::NotFound)
         );
     }
