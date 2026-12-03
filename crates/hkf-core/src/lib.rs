@@ -8,6 +8,7 @@
 pub type Points = i64;
 
 pub mod cards;
+pub mod error;
 pub mod ids;
 
 /// `n` cards worth `value` each, saturating.
