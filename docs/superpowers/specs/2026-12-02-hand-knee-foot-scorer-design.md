@@ -208,7 +208,7 @@ lines) so the UI can show live subtotals. Scores may be negative.
 
 ### 4.4 Validation (core, field-level)
 
-`validate_round(&rules, &[RoundEntry]) -> Vec<ValidationIssue>` where each issue names the team,
+`validate_round(&rules, &team_ids, &[RoundEntry]) -> Vec<ValidationIssue>` where each issue names the team,
 the field (or the book index), and a human-readable message. Rules:
 
 - There is exactly one entry per team in the game: no duplicates, no unknown `TeamId`s.
@@ -234,13 +234,15 @@ are not persisted; only the resulting number is.
 
 ```rust
 struct Game {
-    id: GameId, schema_version: u32,
+    id: GameId,
     created_at, updated_at, finished_at: Option<_>,
     rules: RuleSet,                       // snapshot
     teams: Vec<Team>,                     // Team { id, name, players: Vec<PlayerId> }
-    rounds: Vec<RoundRecord>,             // RoundRecord { index, entries: Vec<RoundEntry> }
+    rounds: Vec<RoundRecord>,             // RoundRecord { entries: Vec<RoundEntry> }; index = position
 }
 ```
+
+The schema version lives in the file envelope (§9), not in `Game`.
 
 - **New game:** pick a preset, choose a layout (2×2, 3×2, N individuals, or custom), and fill slots
   from the roster. Team names are optional; the default is players' names joined ("Jason & Kim").
@@ -272,7 +274,7 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
 - Rename and archive are supported. Archived players are hidden from pickers but stay in history.
   Players are never hard-deleted while referenced by a game.
 - **Stats** (finished games only, computed on demand from game files). Team results are attributed
-  to each player on the team: games played, wins (rank 1, ties count), win %, average round score,
+  to each player on the team: games played, wins (rank 1, ties count), win rate, average round score,
   books per game, times went out, and times went down first. Optionally filtered by preset name.
 
 ## 7. Themes
@@ -300,9 +302,12 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
 - **Theme manager:** a grid of previews. Each preview is an `<iframe srcdoc>` containing
   `preview.html` (a sample mini-scoreboard) + `base.css` + that theme, so previews are isolated from
   each other and from the app. Theme CSS is inserted into preview documents and the app with
-  `textContent` (or the DOM), never by string concatenation into HTML. Relative URLs don't resolve inside `srcdoc`, so the CSS is inlined
-  and the bundled fonts are referenced with `data:` URLs (or each app's asset protocol). Clicking a theme swaps the active `<style>` element immediately and
-  persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot.
+  `textContent` (or the DOM), never by string concatenation into HTML. Relative URLs don't resolve
+  inside `srcdoc`, so the CSS is inlined and the bundled fonts are referenced with `data:` URLs (or
+  each app's asset protocol). Clicking a theme swaps the active `<style>` element immediately and
+  persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot. The other
+  app can delete the active theme at any time, so a `ThemeError::NotFound` from `theme_css` means
+  "fall back to Midnight felt".
 
 ## 8. Screens
 
@@ -334,24 +339,32 @@ soft gold glow on the leader).
 
 ```
 <data_dir>/
-├── settings.json        { schema_version, active_theme }
-├── roster.json          { schema_version, players: [...] }
+├── settings.json        { "schema_version": 1, "data": { active_theme } }
+├── roster.json          { "schema_version": 1, "data": { players: [...] } }
 ├── presets/<id>.json    custom presets only (built-ins live in code)
 ├── games/<id>.json      one file per game
 ├── themes/<slug>.css    uploaded themes
 └── quarantine/          unreadable files moved here
 ```
 
-- JSON via `serde`. IDs are UUIDv4 (except the fixed built-in preset ids). Every file carries
-  `schema_version` (starting at 1). The loader reads `schema_version` first, before the full
+- JSON via `serde`. IDs are UUIDv4 (except the fixed built-in preset ids). Every JSON file is an
+  envelope `{ "schema_version": N, "data": ... }` (starting at 1). The loader reads `schema_version` first, before the full
   parse: older versions are migrated, and newer versions return `UnsupportedSchema` and leave the
-  file in place (another app on the same data folder may be newer).
-- **Atomic writes:** write `<file>.tmp`, fsync, then rename over the target.
-- **Concurrent apps:** the store remembers each file's mtime when it was loaded. On save, if the mtime
-  changed, it returns `StoreError::Conflict`. The UI then offers "Reload" (discard local changes)
-  or "Overwrite".
-- **Corrupt files:** on load, a file whose version is supported but that fails to parse is moved to `quarantine/` and reported
-  to the UI, which shows a toast. The app keeps running.
+  file in place (another app on the same data folder may be newer). Saves never overwrite a file
+  with a newer schema version. The v1 format is pinned by fixture tests; changing it means bumping
+  `SCHEMA_VERSION` and adding a migration.
+- **Atomic writes:** write a uniquely named temp file in the same folder, fsync it, then rename it
+  over the target (retrying briefly on Windows file locks). The parent folder is not fsynced: a
+  power cut can roll back to the previous version, never a torn file.
+- **Concurrent apps:** loads return the value plus a `Revision` (a hash of the exact bytes loaded;
+  "absent" if there was no file). The UI keeps the revision next to its copy and passes it back
+  when saving. If the file's current content differs, the save returns `StoreError::Conflict`
+  (offer Reload or Overwrite); if the file was deleted, `StoreError::Deleted` (offer keep or
+  discard). Reloading replaces both the copy and its revision. Settings are last-write-wins.
+- **Corrupt files:** a file whose version is supported but that fails to parse (including invalid
+  UTF-8) is moved to `quarantine/` (with a timestamp prefix) and reported to the UI, which shows a
+  toast. Listings return `{ items, quarantined, newer }`, skip files that vanish mid-scan, and the
+  app keeps running.
 
 ## 10. Error handling
 
@@ -359,13 +372,25 @@ soft gold glow on the leader).
 
 - `ValidationIssue` — one field-addressable round-entry problem. `validate_round` returns
   `Vec<ValidationIssue>`; a rejected save returns `ValidationError(Vec<ValidationIssue>)`.
-- `RulesError` — invalid RuleSet.
-- `StoreError` — `Io`, `Parse`, `Conflict`, `UnsupportedSchema`, `NotFound`.
-- `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `BuiltinReadOnly`, `NotFound` (I/O failures
-  surface as `StoreError::Io`; store operations wrap theme errors as `StoreError::Theme`).
+- `RulesError` — invalid RuleSet (first problem found).
+- `GameError` — invalid teams, finished game, no such round, `Rules(..)`, `Validation(..)`.
+- `RosterError` — `EmptyName`, `DuplicateName`, `NotFound`.
+- `StoreError` — `Io`, `Parse`, `Conflict`, `Deleted`, `UnsupportedSchema`, `NotFound`,
+  `BuiltinReadOnly` (presets), `InvalidId`, `NoDataDir`, `Rules(..)`, `Theme(..)`.
+- `ThemeError` — `Parse`, `ForbiddenImport`, `RemoteUrl`, `ClosesStyleElement`, `BuiltinReadOnly`,
+  `NotFound` (I/O failures surface as `StoreError::Io`; store operations wrap theme errors as
+  `StoreError::Theme`).
 
 The UIs never panic on these: they show inline messages (validation), toasts (store/theme), or a
 conflict dialog. Tauri commands map errors to a serializable `{ kind, message, details }`.
+
+### Known follow-ups for the UI phases
+
+- **Rules editor feedback:** add `RuleSet::validate_all() -> Vec<RulesError>` and a field mapping
+  for each error (like `Field` for rounds), so neither UI maps errors to form fields itself.
+- `evaluate_book` returns a `String` error; a structured `BookError` would let the UI highlight
+  the right control.
+- `Game::new` could apply `default_team_name` to blank team names so both apps agree.
 
 ## 11. Delivery phases
 
