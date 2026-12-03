@@ -68,6 +68,9 @@ Upload one from **Themes**. An optional first comment names it:
 }
 ```
 
+A light theme should also set `--color-scheme: light;` so the system draws dropdown lists
+and scrollbars to match.
+
 Themes can't load anything from the internet (no `@import`, only `data:` URLs and relative
 paths), and the app's Content-Security-Policy blocks remote content anyway.
 

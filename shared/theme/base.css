@@ -8,6 +8,10 @@
  */
 
 :root {
+  /* Native controls (dropdown lists, scrollbars) follow this: a light theme
+     sets it to light. */
+  --color-scheme: dark;
+  color-scheme: var(--color-scheme);
   /* Surfaces */
   --bg: #0f1f1a;
   --bg-felt: radial-gradient(ellipse at 50% 0%, #1d4033 0%, #12281f 45%, #0b1612 100%);
@@ -205,6 +209,9 @@ input, select {
   min-width: 0;
 }
 input:focus, select:focus { border-color: var(--accent); }
+/* The open list is drawn by the system: give the choices the theme's colours
+   rather than inheriting light text onto a light system background. */
+option { color: var(--text); background-color: var(--bg-elevated); }
 input[type="number"], input.number { width: 7em; font-variant-numeric: tabular-nums; }
 textarea { font: inherit; color: var(--text); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); min-height: 5em; resize: vertical; }
 textarea:focus { border-color: var(--accent); }
