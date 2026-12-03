@@ -133,7 +133,10 @@ mod tests {
     #[test]
     fn rank_labels() {
         let labels: Vec<&str> = Rank::ALL.iter().map(|r| r.label()).collect();
-        assert_eq!(labels, ["4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]);
+        assert_eq!(
+            labels,
+            ["4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
+        );
     }
 
     #[test]

@@ -43,7 +43,9 @@ pub enum Field {
     /// The set of entries itself (missing, duplicate or unknown team).
     Entries,
     /// A book, by its index in `RoundEntry::books`.
-    Book { index: usize },
+    Book {
+        index: usize,
+    },
     WentOut,
     WentDownFirst,
 }
@@ -118,7 +120,11 @@ pub enum StoreError {
     #[error(
         "{file} was saved by a newer version of the app (format {found}; this app supports up to {supported})"
     )]
-    UnsupportedSchema { file: String, found: u32, supported: u32 },
+    UnsupportedSchema {
+        file: String,
+        found: u32,
+        supported: u32,
+    },
     #[error("{0} not found")]
     NotFound(String),
     #[error("built-in presets cannot be changed or deleted")]
