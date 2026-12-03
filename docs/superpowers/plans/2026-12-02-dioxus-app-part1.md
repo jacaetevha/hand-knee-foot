@@ -2081,7 +2081,9 @@ impl AppState {
         // Info clears itself; errors stay until dismissed, so they get read.
         if !error {
             let mut state = *self;
-            spawn(async move {
+            // `spawn_forever`: the timer must outlive the screen that showed
+            // the toast (a plain `spawn` dies with its component).
+            dioxus::core::spawn_forever(async move {
                 tokio::time::sleep(INFO_TOAST_TIME).await;
                 state.dismiss(id);
             });
@@ -3780,8 +3782,14 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
                 index + 1
             ));
             nav.push(Route::Scoreboard { id });
-        } else {
+        } else if opened_new {
             toasts.info("Your entries are still here. Save again to keep them.");
+        } else {
+            toasts.error(format!(
+                "Round {} may have been changed elsewhere too. Your entries are still here; \
+                 saving replaces their version.",
+                index + 1
+            ));
         }
     };
 
@@ -4545,8 +4553,9 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
 //! `cargo run -p hkf-dioxus --example live_check`
 //!
 //! Prints `LIVE_CHECK ok {...}` and exits 0, or `LIVE_CHECK FAILED {...}` and
-//! exits 1. A run that hangs means the webview never answered: the bridge is
-//! blocked. Uses a fresh temp data folder.
+//! exits 1. If the webview never answers within 30 s (the bridge is blocked),
+//! it prints `LIVE_CHECK FAILED timeout` and exits 2. Uses a fresh temp data
+//! folder.
 //!
 //! The check script runs through `document::eval`, which needs `'unsafe-eval'`;
 //! that is added here only. Everything else is the app's CSP unchanged.
@@ -4601,6 +4610,12 @@ fn data_dir() -> std::path::PathBuf {
 }
 
 fn main() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        println!("LIVE_CHECK FAILED timeout: the webview never answered (check the CSP)");
+        let _ = std::fs::remove_dir_all(data_dir());
+        std::process::exit(2);
+    });
     let store = Store::open(data_dir()).expect("open a temp data folder");
     let csp = CSP.replace(
         "script-src 'self' 'unsafe-inline'",
@@ -4640,8 +4655,8 @@ git commit -m "feat(dioxus): round summary and winner; snapshots, README, smoke 
 - [ ] **Step 1: Check the real window**
 
 Run: `cargo run -p hkf-dioxus --example live_check`
-Expected: `LIVE_CHECK ok {"violations":[],"home":"Hand, Knee & Foot","after_click":"New game","fonts":true}` and exit 0.
-If it hangs, or the app window is blank: run the app, right-click → Inspect (debug builds), and look in the console for Content-Security-Policy errors; compare `CSP` in `theme.rs` with Task 2.
+Expected: `LIVE_CHECK ok {"violations":[],"home":"Hand, Knee & Foot","after_click":"New game","fonts":true}` and exit 0 within about 30 s.
+If it prints `LIVE_CHECK FAILED timeout` (exit 2), or the app window is blank: run the app, right-click → Inspect (debug builds), and look in the console for Content-Security-Policy errors; compare `CSP` in `theme.rs` with Task 2.
 
 - [ ] **Step 2: Run the app on a throwaway data folder**
 
