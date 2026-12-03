@@ -3,39 +3,16 @@
 use dioxus::prelude::*;
 use hkf_core::game::Game;
 
-use crate::app::Route;
+use crate::app::{Route, nav_links};
 use crate::model::format;
 use crate::model::session::{latest_in_progress, round_progress, team_label};
+use crate::screens::list_games;
 use crate::state::use_app;
 
 #[component]
 pub fn Home() -> Element {
     let mut app = use_app();
-    let games = use_hook(move || match app.store().list_games() {
-        Ok(listing) => {
-            for file in &listing.quarantined {
-                app.error(format!(
-                    "A saved game was unreadable and was set aside as {file}."
-                ));
-            }
-            if !listing.newer.is_empty() && !*app.warned_newer_games.peek() {
-                app.warned_newer_games.set(true);
-                app.error(format!(
-                    "{} saved game(s) are from a newer version of the app and are hidden.",
-                    listing.newer.len()
-                ));
-            }
-            listing
-                .items
-                .into_iter()
-                .map(|loaded| loaded.value)
-                .collect::<Vec<Game>>()
-        }
-        Err(e) => {
-            app.error(format!("Couldn't list saved games: {e}"));
-            Vec::new()
-        }
-    });
+    let games = use_hook(move || list_games(&mut app));
     let resume = latest_in_progress(&games).cloned();
 
     rsx! {
@@ -57,6 +34,11 @@ pub fn Home() -> Element {
                     div { class: "row",
                         Link { class: "button primary big", to: Route::NewGame {}, "New game" }
                     }
+                }
+            }
+            nav { class: "row nav-tiles", "aria-label": "More",
+                for (label, route) in nav_links() {
+                    Link { class: "button", to: route, "{label}" }
                 }
             }
         }

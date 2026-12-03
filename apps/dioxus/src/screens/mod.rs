@@ -1,20 +1,77 @@
 //! One module per screen (spec §8), plus what the game screens share.
 
+pub mod history;
 pub mod home;
 pub mod new_game;
+pub mod players;
 pub mod round_summary;
+pub mod rule_editor;
+pub mod rules;
 pub mod score_round;
 pub mod scoreboard;
+pub mod settings;
+pub mod themes;
 
 use dioxus::prelude::*;
 use hkf_core::error::GameError;
 use hkf_core::game::Game;
 use hkf_core::ids::GameId;
+use hkf_core::rules::RuleSet;
 
 use crate::app::Route;
 use crate::components::conflict::{ConflictDialog, ConflictKind};
 use crate::model::session::{GameSession, SessionError};
 use crate::state::{AppState, use_app};
+
+/// Every saved game, with toasts for files that were set aside or are from a
+/// newer app (the "newer" notice once per run). Never fails: an error is a
+/// toast and an empty list.
+pub fn list_games(app: &mut AppState) -> Vec<Game> {
+    match app.store().list_games() {
+        Ok(listing) => {
+            for file in &listing.quarantined {
+                app.error(format!(
+                    "A saved game was unreadable and was set aside as {file}."
+                ));
+            }
+            if !listing.newer.is_empty() && !*app.warned_newer_games.peek() {
+                app.warned_newer_games.set(true);
+                app.error(format!(
+                    "{} saved game(s) are from a newer version of the app and are hidden.",
+                    listing.newer.len()
+                ));
+            }
+            listing
+                .items
+                .into_iter()
+                .map(|loaded| loaded.value)
+                .collect()
+        }
+        Err(e) => {
+            app.error(format!("Couldn't list saved games: {e}"));
+            Vec::new()
+        }
+    }
+}
+
+/// Built-in and custom rule sets, with a toast for any file set aside. On
+/// error, the built-ins alone (they need no files).
+pub fn list_presets(app: &mut AppState) -> Vec<RuleSet> {
+    match app.store().list_presets() {
+        Ok(listing) => {
+            for file in &listing.quarantined {
+                app.error(format!(
+                    "A rule set was unreadable and was set aside as {file}."
+                ));
+            }
+            listing.items
+        }
+        Err(e) => {
+            app.error(format!("Couldn't list rule sets: {e}"));
+            hkf_core::presets::builtin_presets()
+        }
+    }
+}
 
 /// A game screen's state: the loaded session (or why it couldn't load) and
 /// a save waiting on the conflict dialog.

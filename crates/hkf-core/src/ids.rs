@@ -62,6 +62,15 @@ macro_rules! string_id {
                 f.write_str(&self.0)
             }
         }
+
+        /// Any text is a valid id here; it can travel in URLs like the uuid ids.
+        impl FromStr for $name {
+            type Err = std::convert::Infallible;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                Ok(Self(s.to_string()))
+            }
+        }
     };
 }
 
@@ -95,5 +104,11 @@ mod tests {
         let id = GameId::new();
         assert_eq!(id.to_string().parse::<GameId>().unwrap(), id);
         assert!("not-a-uuid".parse::<GameId>().is_err());
+    }
+
+    #[test]
+    fn string_ids_round_trip_through_strings() {
+        let id = PresetId::new("builtin-hkf");
+        assert_eq!(id.to_string().parse::<PresetId>(), Ok(id));
     }
 }

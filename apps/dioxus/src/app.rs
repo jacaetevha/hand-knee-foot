@@ -22,6 +22,12 @@ pub fn App() -> Element {
 #[component]
 pub fn Shell() -> Element {
     let app = use_app();
+    // Editing screens have their own Cancel, which asks before discarding;
+    // a nav link there would drop the edits in one click.
+    let editing = matches!(
+        use_route::<Route>(),
+        Route::ScoreRound { .. } | Route::RuleEditor { .. }
+    );
     // Theme CSS goes in as the text of a <style> element (never parsed as
     // HTML), so `</style` in a theme couldn't escape it even if it got past
     // the core's check (spec §7).
@@ -41,11 +47,29 @@ pub fn Shell() -> Element {
                     "Hand, Knee & Foot"
                 }
                 div { class: "spacer" }
+                if !editing {
+                    nav { class: "topnav", "aria-label": "Main",
+                        for (label, route) in nav_links() {
+                            Link { to: route, active_class: "active", "{label}" }
+                        }
+                    }
+                }
             }
             Outlet::<Route> {}
             Toasts {}
         }
     }
+}
+
+/// Every screen you can reach from anywhere (spec §8.1).
+pub fn nav_links() -> [(&'static str, Route); 5] {
+    [
+        ("History", Route::History {}),
+        ("Players & Stats", Route::Players {}),
+        ("Rules", Route::Rules {}),
+        ("Themes", Route::Themes {}),
+        ("Settings", Route::Settings {}),
+    ]
 }
 
 #[component]
@@ -79,12 +103,36 @@ pub fn NotFound(segments: Vec<String>) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use crate::testing::{render_route, temp_store};
+    use hkf_core::presets::hand_and_foot;
+
+    use crate::testing::{render_route, saved_game, temp_store};
 
     #[test]
     fn unknown_pages_fail_gently() {
         let (_dir, store) = temp_store();
         let html = render_route(&store, "/no/such/page");
         assert!(html.contains("Nothing here"), "{html}");
+    }
+
+    #[test]
+    fn editing_screens_hide_the_nav_so_edits_are_not_dropped() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(!html.contains(r#"href="/history""#), "{html}");
+        let html = render_route(&store, &format!("/game/{}", game.id));
+        assert!(html.contains(r#"href="/history""#), "{html}");
+    }
+
+    #[test]
+    fn every_page_links_to_every_section() {
+        let (_dir, store) = temp_store();
+        let html = render_route(&store, "/no/such/page");
+        for path in ["/history", "/players", "/rules", "/themes", "/settings"] {
+            assert!(
+                html.contains(&format!(r#"href="{path}""#)),
+                "{path}: {html}"
+            );
+        }
     }
 }

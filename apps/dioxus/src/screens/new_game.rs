@@ -10,26 +10,14 @@ use crate::components::player_picker::PlayerPicker;
 use crate::model::session::GameSession;
 use crate::model::setup::{LAYOUTS, MAX_PER_TEAM, MAX_TEAMS, NewGameDraft};
 use crate::routes::Route;
+use crate::screens::list_presets;
 use crate::state::use_app;
 
 #[component]
 pub fn NewGame() -> Element {
     let mut app = use_app();
     let nav = use_navigator();
-    let presets: Vec<RuleSet> = use_hook(move || match app.store().list_presets() {
-        Ok(listing) => {
-            for file in &listing.quarantined {
-                app.error(format!(
-                    "A rule set was unreadable and was set aside as {file}."
-                ));
-            }
-            listing.items
-        }
-        Err(e) => {
-            app.error(format!("Couldn't list rule sets: {e}"));
-            hkf_core::presets::builtin_presets()
-        }
-    });
+    let presets: Vec<RuleSet> = use_hook(move || list_presets(&mut app));
     let mut draft = use_signal(|| {
         let mut draft = NewGameDraft::new(2, 2);
         draft.preset = presets.first().map(|p| p.id.clone());
