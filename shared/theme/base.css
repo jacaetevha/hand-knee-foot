@@ -205,6 +205,7 @@ input, select {
 }
 input:focus, select:focus { border-color: var(--accent); }
 input[type="number"] { width: 7em; font-variant-numeric: tabular-nums; }
+details > summary { cursor: pointer; }
 label.field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
 label.check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 input[type="checkbox"] { accent-color: var(--accent); width: 1.1em; height: 1.1em; }
@@ -236,10 +237,12 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1.1em; height: 1.1e
 .meta-strip { display: flex; gap: var(--space-5); flex-wrap: wrap; color: var(--text-muted); }
 .meta-strip strong { color: var(--text); font-variant-numeric: tabular-nums; }
 
-table.rounds { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-table.rounds th, table.rounds td { padding: var(--space-2) var(--space-3); text-align: right; border-bottom: 1px solid var(--border); }
-table.rounds th:first-child, table.rounds td:first-child { text-align: left; }
-table.rounds th { color: var(--text-muted); font-weight: 600; font-size: var(--text-sm); }
+table.rounds, table.stats { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.rounds th, table.rounds td, table.stats th, table.stats td { padding: var(--space-2) var(--space-3); text-align: right; border-bottom: 1px solid var(--border); }
+table.rounds th:first-child, table.rounds td:first-child, table.stats th:first-child, table.stats td:first-child { text-align: left; }
+table.rounds th, table.stats th { color: var(--text-muted); font-weight: 600; font-size: var(--text-sm); }
+table.stats th, table.stats td { white-space: nowrap; }
+.table-scroll { overflow-x: auto; }
 table.rounds tbody tr { cursor: pointer; }
 table.rounds tbody tr:hover { background: var(--accent-soft); }
 table.rounds tfoot td { font-weight: 700; border-bottom: none; }
@@ -306,6 +309,7 @@ pre.ascii { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; co
 
 .history-teams { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 .winner-name { color: var(--accent); }
+.player-row { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 
 /* ---------- Toasts and dialogs ---------- */
 

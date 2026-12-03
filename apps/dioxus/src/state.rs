@@ -3,6 +3,8 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
+use hkf_core::error::RosterError;
+use hkf_core::roster::Roster;
 use hkf_core::store::Store;
 
 use crate::model::players::RosterSession;
@@ -86,6 +88,26 @@ impl AppState {
 
     pub fn store(&self) -> Arc<Store> {
         self.store.peek().clone()
+    }
+
+    /// Change the roster through the shared session, so every open screen
+    /// sees the new names; a failure is an error toast and `None`.
+    pub fn change_roster<T>(
+        &mut self,
+        edit: impl FnMut(&mut Roster) -> Result<T, RosterError>,
+    ) -> Option<T> {
+        let store = self.store();
+        let mut session = self.roster.peek().clone();
+        let result = session.change(&store, edit);
+        // Even a failed change may have reloaded a newer roster: keep it.
+        self.roster.set(session);
+        match result {
+            Ok(value) => Some(value),
+            Err(message) => {
+                self.error(message);
+                None
+            }
+        }
     }
 
     pub fn info(&mut self, message: impl Into<String>) {
