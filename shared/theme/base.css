@@ -302,6 +302,11 @@ pre.ascii { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; co
 .suit-black { color: var(--suit-black); }
 .nav-tiles .button { flex-direction: column; padding: var(--space-5); border-radius: var(--radius); background: var(--bg-elevated); border-color: var(--border); }
 
+/* ---------- History, Players & Stats ---------- */
+
+.history-teams { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.winner-name { color: var(--accent); }
+
 /* ---------- Toasts and dialogs ---------- */
 
 .toasts { position: fixed; right: var(--space-5); bottom: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); z-index: 50; max-width: 420px; }

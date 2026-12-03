@@ -2,6 +2,7 @@
 
 pub mod counter;
 pub mod format;
+pub mod history;
 pub mod players;
 pub mod round_draft;
 pub mod session;
