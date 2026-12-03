@@ -18,7 +18,7 @@
 - **Linux** needs the webview libraries: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libxdo-dev` (macOS and Windows need nothing extra).
 - **New files** are given whole. **Changed files** are given as patches in `diff` blocks, exactly as `git diff` produced them when this plan was replayed on a fresh clone: save a block to a file and run `git apply <file>` (from the repository root), or make the same edits by hand. Apply them in order; each assumes the previous tasks are done.
 - Stage files **by explicit path** as each Commit step shows. Never `git add -A` or `git add .`.
-- Every task was replayed on its own on a fresh clone: it builds, passes `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and its tests. After the last task, `cargo test --workspace` runs 183 tests.
+- Every task was replayed on its own on a fresh clone: it builds, passes `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and its tests. After the last task, `cargo test --workspace` runs 184 tests.
 
 ## Things that will surprise you
 
@@ -737,7 +737,7 @@ Apply this patch (`git apply`), or make the same edits by hand:
 
 ```diff
 diff --git a/apps/dioxus/src/model/setup.rs b/apps/dioxus/src/model/setup.rs
-index 10df463..07f51a2 100644
+index 10df463..faa0825 100644
 --- a/apps/dioxus/src/model/setup.rs
 +++ b/apps/dioxus/src/model/setup.rs
 @@ -23,6 +23,10 @@ pub const MAX_PER_TEAM: usize = 3;
@@ -767,10 +767,11 @@ index 10df463..07f51a2 100644
          };
          draft.set_layout(teams, per_team);
          draft
-@@ -60,13 +66,20 @@ impl NewGameDraft {
+@@ -59,14 +65,22 @@ impl NewGameDraft {
+         self.teams.iter().all(|t| t.seats.len() == 1)
      }
  
-     /// Add a team with as many seats as the last one. Up to `MAX_TEAMS`.
++    /// A team with `seats` empty seats and a key never used before.
 +    fn new_team(&mut self, seats: usize) -> TeamDraft {
 +        self.next_key += 1;
 +        TeamDraft {
@@ -780,6 +781,7 @@ index 10df463..07f51a2 100644
 +        }
 +    }
 +
+     /// Add a team with as many seats as the last one. Up to `MAX_TEAMS`.
      pub fn add_team(&mut self) {
          if self.teams.len() < MAX_TEAMS {
              let seats = self.teams.last().map_or(1, |t| t.seats.len());
@@ -792,7 +794,7 @@ index 10df463..07f51a2 100644
          }
      }
  
-@@ -88,10 +101,11 @@ impl NewGameDraft {
+@@ -88,10 +102,11 @@ impl NewGameDraft {
      pub fn set_layout(&mut self, teams: usize, per_team: usize) {
          let teams = teams.clamp(2, MAX_TEAMS);
          let per_team = per_team.clamp(1, MAX_PER_TEAM);
@@ -808,7 +810,7 @@ index 10df463..07f51a2 100644
          for team in &mut self.teams {
              team.seats.resize(per_team, None);
          }
-@@ -232,6 +246,23 @@ mod tests {
+@@ -232,6 +247,24 @@ mod tests {
          assert_eq!(two.teams.len(), 2);
      }
  
@@ -824,6 +826,7 @@ index 10df463..07f51a2 100644
 +        draft.add_team();
 +        draft.set_layout(4, 2);
 +        let mut all: Vec<u64> = draft.teams.iter().map(|t| t.key).collect();
++        all.sort_unstable();
 +        all.dedup();
 +        assert_eq!(all.len(), 4, "keys never repeat: {all:?}");
 +        assert!(!keys[1..].iter().any(|k| *k == draft.teams[2].key));
@@ -996,22 +999,37 @@ Apply this patch (`git apply`), or make the same edits by hand:
 
 ```diff
 diff --git a/apps/dioxus/src/app.rs b/apps/dioxus/src/app.rs
-index 539a477..a102292 100644
+index 539a477..4742ea5 100644
 --- a/apps/dioxus/src/app.rs
 +++ b/apps/dioxus/src/app.rs
-@@ -41,6 +41,11 @@ pub fn Shell() -> Element {
+@@ -22,6 +22,12 @@ pub fn App() -> Element {
+ #[component]
+ pub fn Shell() -> Element {
+     let app = use_app();
++    // Editing screens have their own Cancel, which asks before discarding;
++    // a nav link there would drop the edits in one click.
++    let editing = matches!(
++        use_route::<Route>(),
++        Route::ScoreRound { .. } | Route::RuleEditor { .. }
++    );
+     // Theme CSS goes in as the text of a <style> element (never parsed as
+     // HTML), so `</style` in a theme couldn't escape it even if it got past
+     // the core's check (spec §7).
+@@ -41,6 +47,13 @@ pub fn Shell() -> Element {
                      "Hand, Knee & Foot"
                  }
                  div { class: "spacer" }
-+                nav { class: "topnav", "aria-label": "Main",
-+                    for (label, route) in nav_links() {
-+                        Link { to: route, active_class: "active", "{label}" }
++                if !editing {
++                    nav { class: "topnav", "aria-label": "Main",
++                        for (label, route) in nav_links() {
++                            Link { to: route, active_class: "active", "{label}" }
++                        }
 +                    }
 +                }
              }
              Outlet::<Route> {}
              Toasts {}
-@@ -48,6 +53,17 @@ pub fn Shell() -> Element {
+@@ -48,6 +61,17 @@ pub fn Shell() -> Element {
      }
  }
  
@@ -1029,10 +1047,31 @@ index 539a477..a102292 100644
  #[component]
  fn Toasts() -> Element {
      let mut app = use_app();
-@@ -87,4 +103,16 @@ mod tests {
+@@ -79,7 +103,9 @@ pub fn NotFound(segments: Vec<String>) -> Element {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use crate::testing::{render_route, temp_store};
++    use hkf_core::presets::hand_and_foot;
++
++    use crate::testing::{render_route, saved_game, temp_store};
+ 
+     #[test]
+     fn unknown_pages_fail_gently() {
+@@ -87,4 +113,26 @@ mod tests {
          let html = render_route(&store, "/no/such/page");
          assert!(html.contains("Nothing here"), "{html}");
      }
++
++    #[test]
++    fn editing_screens_hide_the_nav_so_edits_are_not_dropped() {
++        let (_dir, store) = temp_store();
++        let game = saved_game(&store, hand_and_foot());
++        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
++        assert!(!html.contains(r#"href="/history""#), "{html}");
++        let html = render_route(&store, &format!("/game/{}", game.id));
++        assert!(html.contains(r#"href="/history""#), "{html}");
++    }
 +
 +    #[test]
 +    fn every_page_links_to_every_section() {
@@ -1360,7 +1399,7 @@ index 1c2a99b..204b544 100644
 - [ ] **Step 14: Run the tests**
 
 Run: `cargo test -p hkf-core --lib ids:: && cargo test -p hkf-dioxus`
-Expected: all pass, 51 in total across the test binaries it runs.
+Expected: all pass, 52 in total across the test binaries it runs.
 
 - [ ] **Step 15: Format and lint**
 
@@ -2347,6 +2386,7 @@ Spec §8.8: every rule set with a one-line summary. Built-ins can only be duplic
 - Create: `apps/dioxus/src/model/rules_form.rs`
 - Modify: `apps/dioxus/src/screens/rules.rs`
 - Modify: `shared/theme/base.css`
+- Modify: `Cargo.lock` (cargo updates it; just commit it)
 
 - [ ] **Step 1: Change `apps/dioxus/Cargo.toml`**
 
@@ -2911,10 +2951,10 @@ Apply this patch (`git apply`), or make the same edits by hand:
 
 ```diff
 diff --git a/apps/dioxus/src/screens/rule_editor.rs b/apps/dioxus/src/screens/rule_editor.rs
-index 7b10dbc..b8275b5 100644
+index 7b10dbc..2363e27 100644
 --- a/apps/dioxus/src/screens/rule_editor.rs
 +++ b/apps/dioxus/src/screens/rule_editor.rs
-@@ -1,11 +1,465 @@
+@@ -1,11 +1,472 @@
 -//! Placeholder until Task 8.
 +//! Rule editor: every `RuleSet` field, with the core's problems shown next
 +//! to the section they belong to (spec §3.1, §8.8). Custom rule sets only.
@@ -3212,6 +3252,10 @@ index 7b10dbc..b8275b5 100644
 +                            BookTypeSelect {
 +                                choices: special_types.clone(),
 +                                selected: special.book_type.clone(),
++                                missing: all_types
++                                    .iter()
++                                    .find(|(id, _)| *id == special.book_type)
++                                    .map_or("(missing)".to_string(), |(_, name)| format!("{name} (not special)")),
 +                                label: "Book type for this rank",
 +                                on_change: move |id| draft.write().special_ranks[i].book_type = id,
 +                            }
@@ -3253,6 +3297,7 @@ index 7b10dbc..b8275b5 100644
 +                            BookTypeSelect {
 +                                choices: all_types.clone(),
 +                                selected: required.book_type.clone(),
++                                missing: "(missing)",
 +                                label: "Required book type",
 +                                on_change: move |id| draft.write().required_books[i].book_type = id,
 +                            }
@@ -3324,17 +3369,19 @@ index 7b10dbc..b8275b5 100644
 +    choices: Vec<(BookTypeId, String)>,
 +    selected: BookTypeId,
 +    label: String,
++    /// What to show when `selected` isn't one of `choices`.
++    missing: String,
 +    on_change: EventHandler<BookTypeId>,
 +) -> Element {
-+    // A dangling id (its type was renamed away) still shows, so the problem
-+    // message next to it makes sense.
++    // A choice that isn't allowed here still shows, so the problem message
++    // next to it makes sense.
 +    let known = choices.iter().any(|(id, _)| *id == selected);
 +    rsx! {
 +        select {
 +            "aria-label": "{label}",
 +            onchange: move |e| on_change.call(BookTypeId::new(e.value())),
 +            if !known {
-+                option { value: "{selected}", selected: true, "(missing)" }
++                option { value: "{selected}", selected: true, "{missing}" }
 +            }
 +            for (id , name) in choices {
 +                option { value: "{id}", selected: id == selected, "{name}" }
@@ -4046,10 +4093,10 @@ Apply this patch (`git apply`), or make the same edits by hand:
 
 ```diff
 diff --git a/apps/dioxus/src/screens/settings.rs b/apps/dioxus/src/screens/settings.rs
-index 1c47ac5..d2867b1 100644
+index 1c47ac5..a2e935d 100644
 --- a/apps/dioxus/src/screens/settings.rs
 +++ b/apps/dioxus/src/screens/settings.rs
-@@ -1,10 +1,98 @@
+@@ -1,10 +1,101 @@
 -//! Placeholder until Task 10.
 +//! Settings: the theme and the data folder (spec §8.10).
  
@@ -4085,6 +4132,9 @@ index 1c47ac5..d2867b1 100644
 +                div { class: "row",
 +                    select {
 +                        "aria-label": "Theme",
++                        // Bound to the theme in use, so a failed switch
++                        // shows the theme that is still on.
++                        value: "{active}",
 +                        onchange: move |e| { app.switch_theme(&e.value()); },
 +                        for theme in themes {
 +                            option { value: "{theme.slug}", selected: theme.slug == active, "{theme.name}" }
@@ -4343,7 +4393,7 @@ Apply this patch (`git apply`), or make the same edits by hand:
 
 ```diff
 diff --git a/docs/smoke-test.md b/docs/smoke-test.md
-index fe11c38..ae5cc3e 100644
+index fe11c38..7991aea 100644
 --- a/docs/smoke-test.md
 +++ b/docs/smoke-test.md
 @@ -6,8 +6,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
@@ -4357,13 +4407,14 @@ index fe11c38..ae5cc3e 100644
     and look for Content-Security-Policy errors in the console.
  1. The window opens on Home in Midnight felt: green felt, gold accents, serif headings.
     No Resume card yet.
-@@ -41,4 +41,27 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
+@@ -41,4 +41,28 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
      in one, then save in the other: a dialog offers "Reload theirs" or "Overwrite with mine".
      Try both. If you were editing a round, "Reload theirs" keeps what you typed.
  12. Resize the window to its minimum width: score columns stack instead of overflowing.
 -13. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.
 +13. **Navigation:** every page's top bar links to History, Players & Stats, Rules, Themes and
-+    Settings; the current page's link is highlighted. Home also shows them as tiles.
++    Settings; the current page's link is highlighted. Home also shows them as tiles. While
++    scoring a round or editing rules the links are hidden, so only Cancel (which asks) leaves.
 +14. **History:** the finished game shows "Finished" and the winner with 🏆; the game in
 +    progress shows its round. "View" / "Resume" open the scoreboard. "Delete…" asks first;
 +    "Keep" cancels, "Delete" removes it (and Home's Resume card goes too, if it was that game).
@@ -4452,7 +4503,7 @@ index 777818d..60e48b4 100644
 - [ ] **Step 5: Run the tests**
 
 Run: `cargo test --workspace`
-Expected: all pass, 183 in total across the test binaries it runs.
+Expected: all pass, 184 in total across the test binaries it runs.
 
 - [ ] **Step 6: Format and lint**
 
@@ -4478,7 +4529,7 @@ If `previews` holds `null`s, the preview script didn't run: look for Content-Sec
 - [ ] **Step 2: Run the app on a throwaway data folder**
 
 Run: `HKF_DATA_DIR=$(mktemp -d) cargo run -p hkf-dioxus`
-Expected: follow `docs/smoke-test.md` (steps 13–19 are new) and note anything that looks or behaves wrong. Theme upload opens the system file picker, which no automated check covers.
+Expected: follow `docs/smoke-test.md` (steps 13–18 are new; 19 is part 1's last step) and note anything that looks or behaves wrong. Theme upload opens the system file picker, which no automated check covers.
 
 - [ ] **Step 3: Snapshot every screen**
 
