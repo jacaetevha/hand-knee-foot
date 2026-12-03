@@ -320,6 +320,14 @@ pre.ascii { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; co
 input.short { width: 7em; }
 .book-type { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .score-grid { display: grid; gap: var(--space-3) var(--space-6); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.grid.themes { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.theme-card { padding: var(--space-3); gap: var(--space-3); }
+.theme-card.active { border-color: var(--accent); box-shadow: var(--leader-glow); }
+.theme-preview { display: block; width: 100%; height: 200px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+pre.code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: var(--text-sm); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-3); margin: 0; overflow-x: auto; }
+/* A file input inside a label styled as a button: the label is what shows. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+label.button:focus-within { box-shadow: var(--focus-ring); }
 
 /* ---------- Toasts and dialogs ---------- */
 

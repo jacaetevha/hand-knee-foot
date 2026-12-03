@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use hkf_core::error::RosterError;
 use hkf_core::roster::Roster;
 use hkf_core::store::Store;
+use hkf_core::theme::BUILTIN_THEME_SLUG;
 
 use crate::model::players::RosterSession;
 use crate::theme;
@@ -25,7 +26,8 @@ pub struct AppState {
     /// Set at launch (`LaunchBuilder::with_context`); tests give a temp store.
     pub store: Signal<Arc<Store>>,
     pub roster: Signal<RosterSession>,
-    /// The active theme's CSS (empty for Midnight felt).
+    /// The active theme's slug, and its CSS (empty for Midnight felt).
+    pub active_theme: Signal<String>,
     pub theme_css: Signal<String>,
     pub toasts: Signal<Vec<Toast>>,
     next_toast: Signal<u64>,
@@ -70,11 +72,18 @@ impl AppState {
             }
         };
         let (css, theme_message) = theme::active_theme_css(&store, &active);
+        // A theme that couldn't be loaded means Midnight felt is showing.
+        let active = if theme_message.is_some() || active.is_empty() {
+            BUILTIN_THEME_SLUG.to_string()
+        } else {
+            active
+        };
         messages.extend(theme_message);
 
         let mut state = Self {
             store: Signal::new(store),
             roster: Signal::new(roster),
+            active_theme: Signal::new(active),
             theme_css: Signal::new(css),
             toasts: Signal::new(Vec::new()),
             next_toast: Signal::new(0),
@@ -106,6 +115,22 @@ impl AppState {
             Err(message) => {
                 self.error(message);
                 None
+            }
+        }
+    }
+
+    /// Switch theme now and remember it (spec §7); a failure is a toast and
+    /// leaves the current theme on.
+    pub fn switch_theme(&mut self, slug: &str) -> bool {
+        match theme::apply_theme(&self.store(), slug) {
+            Ok(css) => {
+                self.theme_css.set(css);
+                self.active_theme.set(slug.to_string());
+                true
+            }
+            Err(e) => {
+                self.error(format!("Couldn't switch theme: {e}"));
+                false
             }
         }
     }

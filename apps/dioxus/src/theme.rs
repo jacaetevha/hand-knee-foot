@@ -41,6 +41,37 @@ pub static FONT_FACES: LazyLock<String> = LazyLock::new(|| {
     face("Inter", INTER) + &face("Playfair Display", PLAYFAIR)
 });
 
+const PREVIEW_HTML: &str = include_str!("../../../shared/theme/preview.html");
+
+/// The document inside every theme preview `<iframe srcdoc>` (spec §7): the
+/// fonts, the base and a sample scoreboard. It holds no theme CSS: the
+/// iframe's `data-css` attribute carries it, and a script copies it into a
+/// `<style>` as text (never parsed as HTML), again whenever it changes.
+pub static PREVIEW_DOC: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
+         <style>{fonts}</style><style>{BASE_CSS}</style>\
+         <style>html {{ zoom: 0.6; overflow: hidden; }} body {{ pointer-events: none; }}</style>\
+         <style id=\"theme\"></style>\
+         <script>\
+         const apply = () => {{ document.getElementById(\"theme\").textContent = frameElement.getAttribute(\"data-css\") || \"\"; }};\
+         apply();\
+         new MutationObserver(apply).observe(frameElement, {{ attributes: true, attributeFilter: [\"data-css\"] }});\
+         </script></head><body>{PREVIEW_HTML}</body></html>",
+        fonts = FONT_FACES.as_str(),
+    )
+});
+
+/// Switch to `slug` and remember it (spec §7): its CSS, for the active
+/// `<style>`. Nothing is saved if the theme can't be read.
+pub fn apply_theme(store: &Store, slug: &str) -> Result<String, StoreError> {
+    let css = store.theme_css(slug)?;
+    let (mut settings, _) = store.load_settings()?;
+    settings.active_theme = slug.to_string();
+    store.save_settings(&settings)?;
+    Ok(css)
+}
+
 /// The active theme's CSS, layered over the base. Midnight felt (the base
 /// itself) has none. A theme that is missing or unreadable falls back to
 /// Midnight felt; the second value says so, for a toast.
@@ -108,6 +139,32 @@ mod tests {
     fn fonts_are_inline_woff2() {
         assert_eq!(FONT_FACES.matches("data:font/woff2;base64,").count(), 2);
         hkf_core::theme::validate_css(&FONT_FACES).unwrap();
+    }
+
+    #[test]
+    fn previews_get_their_theme_as_text_never_as_markup() {
+        assert!(PREVIEW_DOC.contains(r#"<style id="theme"></style>"#));
+        assert!(PREVIEW_DOC.contains("textContent = frameElement.getAttribute(\"data-css\")"));
+        assert!(PREVIEW_DOC.contains("Jason &amp; Kim"));
+        assert!(PREVIEW_DOC.contains("--accent: #d4af37"));
+    }
+
+    #[test]
+    fn applying_a_theme_remembers_it_and_a_missing_one_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let ocean = store
+            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+            .unwrap();
+        assert!(
+            apply_theme(&store, &ocean.slug)
+                .unwrap()
+                .contains("#3fa7d6")
+        );
+        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
+        assert!(apply_theme(&store, "gone").is_err());
+        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
+        assert_eq!(apply_theme(&store, BUILTIN_THEME_SLUG).unwrap(), "");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Opens the real app in a real window, under the app's real
-//! Content-Security-Policy, clicks from Home to New Game, and checks what the
-//! webview shows. Server-side rendering tests can't catch a blank window
+//! Content-Security-Policy, clicks from Home to New Game and then to Themes,
+//! and checks what the webview shows: fonts, theme previews (each iframe
+//! must have its theme's CSS) and switching to a theme. Server-side rendering tests can't catch a blank window
 //! (e.g. a CSP that blocks the Dioxus bridge); this can.
 //!
 //! `cargo run -p hkf-dioxus --example live_check`
@@ -32,6 +33,13 @@ try {
     out.after_click = document.querySelector('h1')?.textContent;
     await document.fonts.ready;
     out.fonts = document.fonts.check('16px "Playfair Display"') && document.fonts.check('16px Inter');
+    [...document.querySelectorAll('nav a')].find(a => a.textContent.trim() === 'Themes')?.click();
+    await new Promise(r => setTimeout(r, 1500));
+    out.previews = [...document.querySelectorAll('iframe.theme-preview')]
+        .map(f => f.contentDocument?.getElementById('theme')?.textContent ?? null);
+    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Use')?.click();
+    await new Promise(r => setTimeout(r, 500));
+    out.accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 } catch (e) {
     out.error = String(e);
 }
@@ -49,6 +57,8 @@ fn Check() -> Element {
             let ok = result.contains(r#""home":"Hand, Knee & Foot""#)
                 && result.contains(r#""after_click":"New game""#)
                 && result.contains(r#""fonts":true"#)
+                && result.contains(r#""previews":["",":root { --accent: #3fa7d6; }"]"#)
+                && result.contains(r##""accent":"#3fa7d6""##)
                 && result.contains(r#""violations":[]"#);
             println!("LIVE_CHECK {} {result}", if ok { "ok" } else { "FAILED" });
             let _ = std::fs::remove_dir_all(data_dir());
@@ -70,6 +80,9 @@ fn main() {
         std::process::exit(2);
     });
     let store = Store::open(data_dir()).expect("open a temp data folder");
+    store
+        .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+        .expect("add a theme to preview");
     let csp = CSP.replace(
         "script-src 'self' 'unsafe-inline'",
         "script-src 'self' 'unsafe-inline' 'unsafe-eval'",

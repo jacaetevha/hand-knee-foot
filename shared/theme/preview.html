@@ -1,0 +1,22 @@
+<!-- A sample mini-scoreboard for theme previews (spec §7). Shared by both
+     apps; they wrap it in a document with the fonts, base.css and the theme.
+     Uses the same classes as the real screens, so a theme looks here as it
+     will in the app. -->
+<div class="app">
+  <header class="topbar">
+    <span class="brand"><span class="suits"><span class="suit-black">♠</span><span class="suit-red">♥</span><span class="suit-black">♣</span><span class="suit-red">♦</span></span>Hand, Knee &amp; Foot</span>
+  </header>
+  <main class="page">
+    <div class="page-header">
+      <h1>Round 3</h1>
+      <button class="primary">Score round 3</button>
+    </div>
+    <div class="meta-strip"><span>Meld minimum <strong>120</strong></span><span class="tag">Round 3 of 4</span></div>
+    <div class="standings">
+      <div class="standing leader"><span class="rank">1</span><div><div class="team-name">Jason &amp; Kim</div><div class="players">2 books ahead</div></div><span class="total num">4,820</span></div>
+      <div class="standing"><span class="rank">2</span><div><div class="team-name">Ann &amp; Bo</div></div><span class="total num">3,915</span></div>
+    </div>
+    <div class="book clean"><div class="face">K</div><div class="stack"><div class="kind">Clean</div><span class="muted">Red 3 caught <span class="neg">−100</span></span></div><span class="value num">570</span></div>
+    <div class="row"><button>Scoreboard</button><button class="ghost">Cancel</button><span class="tag success">Went out</span></div>
+  </main>
+</div>
