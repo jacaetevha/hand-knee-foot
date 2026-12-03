@@ -16,6 +16,7 @@ pub mod presets;
 pub mod roster;
 pub mod rules;
 pub mod scoring;
+pub mod stats;
 pub mod validate;
 
 /// `n` cards worth `value` each, saturating.
