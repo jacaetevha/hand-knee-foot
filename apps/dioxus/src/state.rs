@@ -1,0 +1,125 @@
+//! App-wide state, shared with every screen through Dioxus context.
+
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use hkf_core::store::Store;
+
+use crate::model::players::RosterSession;
+use crate::theme;
+
+/// How long an info toast stays up.
+const INFO_TOAST_TIME: std::time::Duration = std::time::Duration::from_secs(4);
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Toast {
+    pub id: u64,
+    pub message: String,
+    pub error: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct AppState {
+    /// Set at launch (`LaunchBuilder::with_context`); tests give a temp store.
+    pub store: Signal<Arc<Store>>,
+    pub roster: Signal<RosterSession>,
+    /// The active theme's CSS (empty for Midnight felt).
+    pub theme_css: Signal<String>,
+    pub toasts: Signal<Vec<Toast>>,
+    next_toast: Signal<u64>,
+}
+
+impl AppState {
+    /// Build the state from the store, with toasts for anything that went
+    /// wrong while loading (nothing here is fatal).
+    pub fn load(store: Arc<Store>) -> Self {
+        let mut messages = Vec::new();
+        let roster = match RosterSession::load(&store) {
+            Ok((roster, quarantined)) => {
+                if let Some(file) = quarantined {
+                    messages.push(format!(
+                        "The player list was unreadable and was set aside as {file}."
+                    ));
+                }
+                roster
+            }
+            Err(e) => {
+                messages.push(format!("Couldn't load players: {e}"));
+                RosterSession {
+                    roster: Default::default(),
+                    revision: hkf_core::store::Revision::absent(),
+                }
+            }
+        };
+        let active = match store.load_settings() {
+            Ok((settings, quarantined)) => {
+                if let Some(file) = quarantined {
+                    messages.push(format!(
+                        "Settings were unreadable and were set aside as {file}."
+                    ));
+                }
+                settings.active_theme
+            }
+            Err(e) => {
+                messages.push(format!("Couldn't load settings: {e}"));
+                String::new()
+            }
+        };
+        let (css, theme_message) = theme::active_theme_css(&store, &active);
+        messages.extend(theme_message);
+
+        let mut state = Self {
+            store: Signal::new(store),
+            roster: Signal::new(roster),
+            theme_css: Signal::new(css),
+            toasts: Signal::new(Vec::new()),
+            next_toast: Signal::new(0),
+        };
+        for message in messages {
+            state.error(message);
+        }
+        state
+    }
+
+    pub fn store(&self) -> Arc<Store> {
+        self.store.peek().clone()
+    }
+
+    pub fn info(&mut self, message: impl Into<String>) {
+        self.push(message.into(), false);
+    }
+
+    pub fn error(&mut self, message: impl Into<String>) {
+        self.push(message.into(), true);
+    }
+
+    fn push(&mut self, message: String, error: bool) {
+        let id = *self.next_toast.peek();
+        self.next_toast.set(id + 1);
+        let mut toasts = self.toasts.write();
+        toasts.push(Toast { id, message, error });
+        // Keep the newest few.
+        let excess = toasts.len().saturating_sub(4);
+        toasts.drain(..excess);
+        drop(toasts);
+        // Info clears itself; errors stay until dismissed, so they get read.
+        if !error {
+            let mut state = *self;
+            // `spawn_forever`: the timer must outlive the screen that showed
+            // the toast (a plain `spawn` dies with its component).
+            dioxus::core::spawn_forever(async move {
+                tokio::time::sleep(INFO_TOAST_TIME).await;
+                state.dismiss(id);
+            });
+        }
+    }
+
+    pub fn dismiss(&mut self, id: u64) {
+        self.toasts.write().retain(|t| t.id != id);
+    }
+}
+
+/// The state, from any component below `App`.
+pub fn use_app() -> AppState {
+    use_context::<AppState>()
+}

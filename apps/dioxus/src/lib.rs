@@ -2,5 +2,12 @@
 //! All scoring, validation and saving lives in `hkf-core`; this crate only
 //! holds UI state and renders what the core returns.
 
+pub mod app;
+pub mod components;
 pub mod model;
+pub mod routes;
+pub mod screens;
+pub mod state;
+#[cfg(test)]
+pub(crate) mod testing;
 pub mod theme;
