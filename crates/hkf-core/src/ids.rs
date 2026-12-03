@@ -1,6 +1,7 @@
 //! Strongly typed identifiers.
 
 use std::fmt;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -25,6 +26,15 @@ macro_rules! uuid_id {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 self.0.fmt(f)
+            }
+        }
+
+        /// Parses the `Display` form, so ids can travel in URLs (app routes).
+        impl FromStr for $name {
+            type Err = uuid::Error;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                Uuid::parse_str(s).map(Self)
             }
         }
     };
@@ -75,3 +85,15 @@ string_id!(
     /// A book type within a rule set, e.g. "clean", "dirty", "wild", "fives".
     BookTypeId
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uuid_ids_round_trip_through_strings() {
+        let id = GameId::new();
+        assert_eq!(id.to_string().parse::<GameId>().unwrap(), id);
+        assert!("not-a-uuid".parse::<GameId>().is_err());
+    }
+}
