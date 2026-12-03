@@ -6,7 +6,6 @@
 //! ```
 //! JSON files are wrapped as `{"schema_version": N, "data": ...}`.
 
-use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, Write};
@@ -59,22 +58,59 @@ impl Default for Settings {
     }
 }
 
-/// Result of scanning the games folder.
-#[derive(Debug, Default)]
-pub struct GameList {
-    /// Most recently updated first.
-    pub games: Vec<Game>,
-    /// Files that could not be read and were moved to `quarantine/`.
+/// The exact on-disk content a value was loaded from or saved as.
+/// `Revision::absent()` = the file did not exist. Only meaningful within one
+/// running app; never persisted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Revision(Option<String>); // lowercase hex of the content hash (a string, so it survives JS)
+
+impl Revision {
+    pub fn absent() -> Self {
+        Self(None)
+    }
+
+    pub fn is_absent(&self) -> bool {
+        self.0.is_none()
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        Self(Some(format!("{:016x}", fingerprint(bytes))))
+    }
+}
+
+/// A value together with the revision of the file it was loaded from.
+/// Pass the revision back when saving.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Loaded<T> {
+    pub value: T,
+    pub revision: Revision,
+}
+
+/// Result of scanning a folder of JSON files.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Listing<T> {
+    pub items: Vec<T>,
+    /// Unreadable files moved to `quarantine/`.
     pub quarantined: Vec<String>,
     /// Files written by a newer app version, left in place.
     pub newer: Vec<String>,
 }
 
+impl<T> Default for Listing<T> {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            quarantined: Vec::new(),
+            newer: Vec::new(),
+        }
+    }
+}
+
+/// Holds no per-file state: conflict detection uses the `Revision` the caller
+/// got from its last load or save.
 pub struct Store {
     root: PathBuf,
-    /// Content fingerprint of each file when this store last read or wrote it.
-    /// `None` means the file was seen to be absent.
-    seen: HashMap<PathBuf, Option<u64>>,
 }
 
 fn file_label(path: &Path) -> String {
@@ -83,7 +119,7 @@ fn file_label(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Hash of a file's bytes; deterministic within a process, which is all we need.
+/// Hash of a file's bytes; only compared within one running app.
 fn fingerprint(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
@@ -114,11 +150,13 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-/// Access denied, or (Windows) a sharing / lock violation: usually an
-/// antivirus or indexer holding the file for a moment.
+/// Windows only: access denied or a sharing / lock violation, usually an
+/// antivirus or indexer holding the file for a moment. On other platforms
+/// `PermissionDenied` is a real error.
 fn is_transient_lock(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::PermissionDenied
-        || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
+    cfg!(windows)
+        && (error.kind() == io::ErrorKind::PermissionDenied
+            || matches!(error.raw_os_error(), Some(32 | 33)))
 }
 
 /// Ids used in file names: non-empty ASCII letters, digits and dashes.
@@ -140,10 +178,7 @@ impl Store {
         for dir in ["games", "presets", "themes", "quarantine"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        Ok(Self {
-            root,
-            seen: HashMap::new(),
-        })
+        Ok(Self { root })
     }
 
     /// The OS data folder, shared by both apps.
@@ -157,20 +192,21 @@ impl Store {
         &self.root
     }
 
-    /// Current fingerprint and bytes on disk; `None` if the file is absent.
-    fn current(path: &Path) -> io::Result<Option<(u64, Vec<u8>)>> {
+    /// Current bytes on disk; `None` if the file is absent.
+    fn current(path: &Path) -> io::Result<Option<Vec<u8>>> {
         match fs::read(path) {
-            Ok(bytes) => Ok(Some((fingerprint(&bytes), bytes))),
+            Ok(bytes) => Ok(Some(bytes)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
     }
 
     /// Read the version first; refuse newer files; then parse the envelope.
+    /// Returns the value and the revision of the exact bytes parsed.
     pub(crate) fn read_versioned<T: DeserializeOwned>(
-        &mut self,
+        &self,
         path: &Path,
-    ) -> Result<T, StoreError> {
+    ) -> Result<Loaded<T>, StoreError> {
         let bytes = fs::read(path).map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => StoreError::NotFound(file_label(path)),
             _ => e.into(),
@@ -189,26 +225,38 @@ impl Store {
         }
         // Migrations from older schema versions go here once version 2 exists.
         let envelope: EnvelopeIn<T> = serde_json::from_slice(&bytes).map_err(parse_error)?;
-        // Stamp exactly the bytes that were parsed.
-        self.seen
-            .insert(path.to_path_buf(), Some(fingerprint(&bytes)));
-        Ok(envelope.data)
+        Ok(Loaded {
+            value: envelope.data,
+            revision: Revision::of(&bytes),
+        })
     }
 
-    /// Atomic write. With `check_conflict`, refuse if the file changed on disk
-    /// since this store last read or wrote it. Never replaces a file written
-    /// by a newer app version.
+    /// Atomic write; returns the revision of what was written. With
+    /// `expected`, refuse unless the file on disk is still exactly that
+    /// revision (see the table below). Never replaces a file written by a
+    /// newer app version.
+    ///
+    /// | expected | file on disk now | result      |
+    /// |----------|------------------|-------------|
+    /// | present  | same content     | written     |
+    /// | present  | different        | `Conflict`  |
+    /// | present  | absent           | `Deleted`   |
+    /// | absent   | absent           | written     |
+    /// | absent   | present          | `Conflict`  |
+    ///
+    /// The check and the rename are not atomic together: another app can still
+    /// write in that tiny window. That is accepted for this app.
     pub(crate) fn write_versioned<T: Serialize>(
-        &mut self,
+        &self,
         path: &Path,
         data: &T,
-        check_conflict: bool,
-    ) -> Result<(), StoreError> {
+        expected: Option<&Revision>,
+    ) -> Result<Revision, StoreError> {
         let existing = Self::current(path)?;
         // Checked first: overwriting a newer file can never succeed, so asking
         // the user about a conflict would be pointless.
         // A file whose version cannot be probed is corrupt and may be replaced.
-        if let Some((_, bytes)) = &existing
+        if let Some(bytes) = &existing
             && let Ok(probe) = serde_json::from_slice::<Probe>(bytes)
             && probe.schema_version > SCHEMA_VERSION
         {
@@ -218,18 +266,16 @@ impl Store {
                 supported: SCHEMA_VERSION,
             });
         }
-        if check_conflict {
+        if let Some(expected) = expected {
             let file = file_label(path);
-            let now = existing.as_ref().map(|(hash, _)| *hash);
-            match (self.seen.get(path).copied(), now) {
-                // We saw it, and it is gone.
-                (Some(Some(_)), None) => return Err(StoreError::Deleted { file }),
-                // Same content as when we last saw it.
-                (Some(Some(seen)), Some(now)) if seen == now => {}
-                // Changed, or created since we saw it absent (or never saw it).
-                (_, Some(_)) => return Err(StoreError::Conflict { file }),
-                // Absent, and expected to be (or a first save).
-                (_, None) => {}
+            let now = existing
+                .as_deref()
+                .map_or_else(Revision::absent, Revision::of);
+            match (expected.is_absent(), now.is_absent()) {
+                (true, true) => {}
+                (false, true) => return Err(StoreError::Deleted { file }),
+                (_, false) if *expected == now => {}
+                _ => return Err(StoreError::Conflict { file }),
             }
         }
         let json = serde_json::to_vec_pretty(&EnvelopeOut {
@@ -238,13 +284,11 @@ impl Store {
         })
         .map_err(io::Error::other)?;
         atomic_write(path, &json)?;
-        self.seen
-            .insert(path.to_path_buf(), Some(fingerprint(&json)));
-        Ok(())
+        Ok(Revision::of(&json))
     }
 
     /// Move an unreadable file to `quarantine/` and return its name.
-    pub(crate) fn quarantine(&mut self, path: &Path) -> Result<String, StoreError> {
+    pub(crate) fn quarantine(&self, path: &Path) -> Result<String, StoreError> {
         let name = file_label(path);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -257,24 +301,25 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.into()),
         }
-        self.seen.insert(path.to_path_buf(), None);
         Ok(name)
     }
 
-    /// Missing → default. Unreadable → quarantined, default, and the file name.
+    /// Missing → default with an absent revision. Unreadable → quarantined,
+    /// default with an absent revision, and the file name.
     fn load_or_default<T: DeserializeOwned + Default>(
-        &mut self,
+        &self,
         path: &Path,
-    ) -> Result<(T, Option<String>), StoreError> {
+    ) -> Result<(Loaded<T>, Option<String>), StoreError> {
+        let fresh = || Loaded {
+            value: T::default(),
+            revision: Revision::absent(),
+        };
         match self.read_versioned(path) {
-            Ok(value) => Ok((value, None)),
-            Err(StoreError::NotFound(_)) => {
-                self.seen.insert(path.to_path_buf(), None);
-                Ok((T::default(), None))
-            }
+            Ok(loaded) => Ok((loaded, None)),
+            Err(StoreError::NotFound(_)) => Ok((fresh(), None)),
             Err(StoreError::Parse { .. }) => {
                 let name = self.quarantine(path)?;
-                Ok((T::default(), Some(name)))
+                Ok((fresh(), Some(name)))
             }
             Err(e) => Err(e),
         }
@@ -289,80 +334,96 @@ impl Store {
     }
 
     /// Settings, plus the name of a quarantined file if the old one was unreadable.
-    pub fn load_settings(&mut self) -> Result<(Settings, Option<String>), StoreError> {
-        self.load_or_default(&self.settings_path())
+    pub fn load_settings(&self) -> Result<(Settings, Option<String>), StoreError> {
+        let (loaded, quarantined) = self.load_or_default(&self.settings_path())?;
+        Ok((loaded.value, quarantined))
     }
 
     /// Last write wins (settings are trivial).
-    pub fn save_settings(&mut self, settings: &Settings) -> Result<(), StoreError> {
-        self.write_versioned(&self.settings_path(), settings, false)
+    pub fn save_settings(&self, settings: &Settings) -> Result<(), StoreError> {
+        self.write_versioned(&self.settings_path(), settings, None)
+            .map(|_| ())
     }
 
-    pub fn load_roster(&mut self) -> Result<(Roster, Option<String>), StoreError> {
+    /// A missing roster file gives the default roster with an absent revision;
+    /// an unreadable one is quarantined (its name is returned) and replaced the
+    /// same way.
+    pub fn load_roster(&self) -> Result<(Loaded<Roster>, Option<String>), StoreError> {
         self.load_or_default(&self.roster_path())
     }
 
-    /// Fails with `Conflict` if the other app changed the roster since it was
-    /// loaded. The UI then offers Reload (`load_roster`) or Overwrite
-    /// (`save_roster_overwrite`). Fails with `Deleted` if the file vanished;
-    /// the UI offers to keep (overwrite) or discard.
-    pub fn save_roster(&mut self, roster: &Roster) -> Result<(), StoreError> {
-        self.write_versioned(&self.roster_path(), roster, true)
+    /// `expected` is the revision from the caller's last load or save of the
+    /// roster. Fails with `Conflict` if the file changed since. The UI then
+    /// offers Reload (`load_roster` again, replacing its copy and revision) or
+    /// Overwrite (`save_roster_overwrite`). Fails with `Deleted` if the file
+    /// vanished; the UI offers to keep (overwrite) or discard.
+    /// Returns the new revision, to use for the next save.
+    pub fn save_roster(
+        &self,
+        roster: &Roster,
+        expected: &Revision,
+    ) -> Result<Revision, StoreError> {
+        self.write_versioned(&self.roster_path(), roster, Some(expected))
     }
 
-    pub fn save_roster_overwrite(&mut self, roster: &Roster) -> Result<(), StoreError> {
-        self.write_versioned(&self.roster_path(), roster, false)
+    pub fn save_roster_overwrite(&self, roster: &Roster) -> Result<Revision, StoreError> {
+        self.write_versioned(&self.roster_path(), roster, None)
     }
 
     fn game_path(&self, id: GameId) -> PathBuf {
         self.root.join("games").join(format!("{id}.json"))
     }
 
-    pub fn list_games(&mut self) -> Result<GameList, StoreError> {
-        let mut list = GameList::default();
+    /// Most recently updated first. Listing does not affect conflict detection:
+    /// only the revisions the caller holds count.
+    pub fn list_games(&self) -> Result<Listing<Loaded<Game>>, StoreError> {
+        let mut list = Listing::default();
         for entry in fs::read_dir(self.root.join("games"))? {
             let path = entry?.path();
             if !has_extension(&path, "json") {
                 continue;
             }
             match self.read_versioned::<Game>(&path) {
-                Ok(game) => list.games.push(game),
+                Ok(game) => list.items.push(game),
                 Err(StoreError::Parse { .. }) => list.quarantined.push(self.quarantine(&path)?),
                 Err(StoreError::UnsupportedSchema { file, .. }) => list.newer.push(file),
                 Err(StoreError::NotFound(_)) => {} // removed since read_dir
                 Err(e) => return Err(e),
             }
         }
-        list.games.sort_by_key(|g| std::cmp::Reverse(g.updated_at));
+        list.items
+            .sort_by_key(|g| std::cmp::Reverse(g.value.updated_at));
         Ok(list)
     }
 
-    pub fn load_game(&mut self, id: GameId) -> Result<Game, StoreError> {
+    pub fn load_game(&self, id: GameId) -> Result<Loaded<Game>, StoreError> {
         let path = self.game_path(id);
         self.read_versioned(&path)
     }
 
-    /// Fails with `Conflict` if the other app changed this game since we last
-    /// read or wrote it. The UI then offers Reload (`load_game`) or Overwrite
+    /// `expected` is the revision from the caller's last load or save of this
+    /// game; a brand-new game passes `&Revision::absent()`. Fails with
+    /// `Conflict` if the other app changed it since. The UI then offers Reload
+    /// (`load_game` again, replacing its copy and revision) or Overwrite
     /// (`save_game_overwrite`). Fails with `Deleted` if the other app removed
     /// it; the UI offers to keep (overwrite) or discard.
-    pub fn save_game(&mut self, game: &Game) -> Result<(), StoreError> {
+    /// Returns the new revision, to use for the next save.
+    pub fn save_game(&self, game: &Game, expected: &Revision) -> Result<Revision, StoreError> {
         let path = self.game_path(game.id);
-        self.write_versioned(&path, game, true)
+        self.write_versioned(&path, game, Some(expected))
     }
 
-    pub fn save_game_overwrite(&mut self, game: &Game) -> Result<(), StoreError> {
+    pub fn save_game_overwrite(&self, game: &Game) -> Result<Revision, StoreError> {
         let path = self.game_path(game.id);
-        self.write_versioned(&path, game, false)
+        self.write_versioned(&path, game, None)
     }
 
-    pub fn delete_game(&mut self, id: GameId) -> Result<(), StoreError> {
+    pub fn delete_game(&self, id: GameId) -> Result<(), StoreError> {
         let path = self.game_path(id);
         if !path.exists() {
             return Err(StoreError::NotFound(file_label(&path)));
         }
         fs::remove_file(&path)?;
-        self.seen.insert(path, None);
         Ok(())
     }
 
@@ -375,40 +436,46 @@ impl Store {
         builtin_presets().iter().any(|p| &p.id == id)
     }
 
-    /// Built-ins first, then custom presets by name, plus any quarantined files.
-    pub fn list_presets(&mut self) -> Result<(Vec<RuleSet>, Vec<String>), StoreError> {
+    /// Built-ins first, then custom presets by name. Unreadable files are
+    /// quarantined; files from a newer app version are reported in `newer`.
+    pub fn list_presets(&self) -> Result<Listing<RuleSet>, StoreError> {
         let mut custom = Vec::new();
         let mut quarantined = Vec::new();
+        let mut newer = Vec::new();
         for entry in fs::read_dir(self.root.join("presets"))? {
             let path = entry?.path();
             if !has_extension(&path, "json") {
                 continue;
             }
             match self.read_versioned::<RuleSet>(&path) {
-                Ok(rules) => custom.push(rules),
+                Ok(loaded) => custom.push(loaded.value),
                 Err(StoreError::Parse { .. }) => quarantined.push(self.quarantine(&path)?),
-                Err(StoreError::UnsupportedSchema { .. }) => {} // left for the newer app
-                Err(StoreError::NotFound(_)) => {}              // removed since read_dir
+                Err(StoreError::UnsupportedSchema { file, .. }) => newer.push(file), // left in place
+                Err(StoreError::NotFound(_)) => {} // removed since read_dir
                 Err(e) => return Err(e),
             }
         }
         custom.sort_by_key(|r| r.name.to_lowercase());
         let mut all = builtin_presets();
         all.extend(custom);
-        Ok((all, quarantined))
+        Ok(Listing {
+            items: all,
+            quarantined,
+            newer,
+        })
     }
 
-    pub fn save_preset(&mut self, rules: &RuleSet) -> Result<(), StoreError> {
+    pub fn save_preset(&self, rules: &RuleSet) -> Result<(), StoreError> {
         if rules.builtin || Self::is_builtin_preset(&rules.id) {
             return Err(StoreError::BuiltinReadOnly);
         }
         rules.validate()?;
         let path = self.preset_path(&rules.id)?;
-        self.write_versioned(&path, rules, false)
+        self.write_versioned(&path, rules, None).map(|_| ())
     }
 
     /// Games keep their own rules snapshot, so deleting a preset is always safe.
-    pub fn delete_preset(&mut self, id: &PresetId) -> Result<(), StoreError> {
+    pub fn delete_preset(&self, id: &PresetId) -> Result<(), StoreError> {
         if Self::is_builtin_preset(id) {
             return Err(StoreError::BuiltinReadOnly);
         }
@@ -417,7 +484,6 @@ impl Store {
             return Err(StoreError::NotFound(file_label(&path)));
         }
         fs::remove_file(&path)?;
-        self.seen.insert(path, None);
         Ok(())
     }
 
@@ -466,7 +532,7 @@ impl Store {
 
     /// Validate and copy an uploaded theme. The name comes from the `@name`
     /// header, or else the file name; the slug is made unique.
-    pub fn import_theme(&mut self, file_name: &str, css: &str) -> Result<ThemeMeta, StoreError> {
+    pub fn import_theme(&self, file_name: &str, css: &str) -> Result<ThemeMeta, StoreError> {
         theme::validate_css(css)?;
         let (name, author) = theme::parse_meta(css);
         let stem = Path::new(file_name)
@@ -503,7 +569,7 @@ impl Store {
     }
 
     /// Deleting the active theme switches back to the built-in theme.
-    pub fn delete_theme(&mut self, slug: &str) -> Result<(), StoreError> {
+    pub fn delete_theme(&self, slug: &str) -> Result<(), StoreError> {
         if slug == BUILTIN_THEME_SLUG {
             return Err(ThemeError::BuiltinReadOnly.into());
         }
@@ -544,7 +610,7 @@ mod tests {
 
     #[test]
     fn settings_default_then_round_trip() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let (settings, quarantined) = store.load_settings().unwrap();
         assert_eq!(settings.active_theme, BUILTIN_THEME_SLUG);
         assert!(quarantined.is_none());
@@ -557,19 +623,18 @@ mod tests {
     }
 
     #[test]
-    fn files_are_wrapped_in_a_versioned_envelope_without_leftover_temp_files() {
-        let (dir, mut store) = store();
+    fn files_are_wrapped_in_a_versioned_envelope() {
+        let (dir, store) = store();
         store.save_settings(&Settings::default()).unwrap();
         let text = fs::read_to_string(dir.path().join("settings.json")).unwrap();
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["schema_version"], SCHEMA_VERSION);
         assert_eq!(value["data"]["active_theme"], BUILTIN_THEME_SLUG);
-        assert!(!dir.path().join("settings.json.tmp").exists());
     }
 
     #[test]
     fn corrupt_settings_are_quarantined_and_defaulted() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         fs::write(dir.path().join("settings.json"), "garbage").unwrap();
         let (settings, quarantined) = store.load_settings().unwrap();
         assert_eq!(settings, Settings::default());
@@ -580,7 +645,7 @@ mod tests {
 
     #[test]
     fn newer_schema_is_refused_and_left_in_place() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         fs::write(
             dir.path().join("settings.json"),
             r#"{"schema_version": 99, "data": {}}"#,
@@ -596,12 +661,17 @@ mod tests {
 
     #[test]
     fn roster_round_trip() {
-        let (_dir, mut store) = store();
-        let (mut roster, _) = store.load_roster().unwrap();
+        let (_dir, store) = store();
+        let (loaded, quarantined) = store.load_roster().unwrap();
+        assert!(quarantined.is_none());
+        assert!(loaded.revision.is_absent());
+        let mut roster = loaded.value;
         assert!(roster.players.is_empty());
         roster.add("Jason", Utc::now()).unwrap();
-        store.save_roster(&roster).unwrap();
-        assert_eq!(store.load_roster().unwrap().0, roster);
+        let revision = store.save_roster(&roster, &loaded.revision).unwrap();
+        let (reloaded, _) = store.load_roster().unwrap();
+        assert_eq!(reloaded.value, roster);
+        assert_eq!(reloaded.revision, revision);
     }
 
     use crate::game::{Game, Team};
@@ -636,18 +706,18 @@ mod tests {
 
     #[test]
     fn games_round_trip_list_and_delete() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let mut older = sample_game();
         older.updated_at = Utc::now() - chrono::Duration::hours(1);
         let newer = sample_game();
-        store.save_game(&older).unwrap();
-        store.save_game(&newer).unwrap();
-        assert_eq!(store.load_game(newer.id).unwrap(), newer);
+        store.save_game(&older, &Revision::absent()).unwrap();
+        store.save_game(&newer, &Revision::absent()).unwrap();
+        assert_eq!(store.load_game(newer.id).unwrap().value, newer);
         let list = store.list_games().unwrap();
-        let ids: Vec<_> = list.games.iter().map(|g| g.id).collect();
+        let ids: Vec<_> = list.items.iter().map(|g| g.value.id).collect();
         assert_eq!(ids, vec![newer.id, older.id]); // most recently updated first
         store.delete_game(older.id).unwrap();
-        assert_eq!(store.list_games().unwrap().games.len(), 1);
+        assert_eq!(store.list_games().unwrap().items.len(), 1);
         assert!(matches!(
             store.delete_game(older.id),
             Err(StoreError::NotFound(_))
@@ -656,8 +726,10 @@ mod tests {
 
     #[test]
     fn list_quarantines_corrupt_games_and_skips_newer_ones() {
-        let (dir, mut store) = store();
-        store.save_game(&sample_game()).unwrap();
+        let (dir, store) = store();
+        store
+            .save_game(&sample_game(), &Revision::absent())
+            .unwrap();
         fs::write(dir.path().join("games/broken.json"), "not json").unwrap();
         fs::write(
             dir.path().join("games/future.json"),
@@ -665,7 +737,7 @@ mod tests {
         )
         .unwrap();
         let list = store.list_games().unwrap();
-        assert_eq!(list.games.len(), 1);
+        assert_eq!(list.items.len(), 1);
         assert_eq!(list.quarantined, vec!["broken.json".to_string()]);
         assert_eq!(list.newer, vec!["future.json".to_string()]);
         assert!(quarantine_has(dir.path(), "-broken.json"));
@@ -674,49 +746,105 @@ mod tests {
 
     #[test]
     fn saving_after_another_app_changed_the_file_is_a_conflict() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         let game = sample_game();
-        store.save_game(&game).unwrap();
-        store.save_game(&game).unwrap(); // our own writes never conflict
+        let rev = store.save_game(&game, &Revision::absent()).unwrap();
         change_as_other_app(&dir.path().join(format!("games/{}.json", game.id)));
         assert!(matches!(
-            store.save_game(&game),
+            store.save_game(&game, &rev),
             Err(StoreError::Conflict { .. })
         ));
-        store.save_game_overwrite(&game).unwrap();
-        store.save_game(&game).unwrap(); // overwrite refreshed the remembered time
+        let rev = store.save_game_overwrite(&game).unwrap();
+        store.save_game(&game, &rev).unwrap(); // overwrite returned a usable revision
     }
 
     #[test]
     fn reload_clears_a_conflict() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         let game = sample_game();
-        store.save_game(&game).unwrap();
+        let rev = store.save_game(&game, &Revision::absent()).unwrap();
         change_as_other_app(&dir.path().join(format!("games/{}.json", game.id)));
+        assert!(matches!(
+            store.save_game(&game, &rev),
+            Err(StoreError::Conflict { .. })
+        ));
         let reloaded = store.load_game(game.id).unwrap();
-        store.save_game(&reloaded).unwrap();
+        store
+            .save_game(&reloaded.value, &reloaded.revision)
+            .unwrap();
+    }
+
+    #[test]
+    fn the_revision_from_a_save_is_valid_for_the_next_save() {
+        let (_dir, store) = store();
+        let mut game = sample_game();
+        let mut rev = store.save_game(&game, &Revision::absent()).unwrap();
+        for i in 0..3 {
+            game.teams[0].name = format!("A{i}");
+            rev = store.save_game(&game, &rev).unwrap();
+        }
+        assert_eq!(store.load_game(game.id).unwrap().revision, rev);
+    }
+
+    #[test]
+    fn reading_the_other_apps_version_does_not_hide_a_conflict() {
+        let (dir, app_a) = store();
+        let app_b = Store::open(dir.path()).unwrap();
+        let game = sample_game();
+        app_a.save_game(&game, &Revision::absent()).unwrap();
+        let loaded_a = app_a.load_game(game.id).unwrap();
+
+        let mut theirs = app_b.load_game(game.id).unwrap();
+        theirs.value.teams[0].name = "Changed by B".into();
+        app_b.save_game(&theirs.value, &theirs.revision).unwrap();
+
+        // A merely looks at the file (History screen, or a load into another variable).
+        app_a.list_games().unwrap();
+        let _other = app_a.load_game(game.id).unwrap();
+
+        assert!(matches!(
+            app_a.save_game(&loaded_a.value, &loaded_a.revision),
+            Err(StoreError::Conflict { .. })
+        ));
     }
 
     use crate::presets::{HAND_AND_FOOT_ID, hand_knee_and_foot};
 
     #[test]
     fn presets_list_builtins_first_then_custom() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let custom = hand_knee_and_foot().duplicate("Grandma's rules");
         store.save_preset(&custom).unwrap();
-        let (presets, quarantined) = store.list_presets().unwrap();
+        let listing = store.list_presets().unwrap();
+        let presets = &listing.items;
         let names: Vec<&str> = presets.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(
             names,
             ["Hand & Foot", "Hand, Knee & Foot", "Grandma's rules"]
         );
-        assert!(quarantined.is_empty());
+        assert!(listing.quarantined.is_empty());
+        assert!(listing.newer.is_empty());
         assert_eq!(presets[2], custom);
     }
 
     #[test]
+    fn list_presets_reports_newer_schema_presets() {
+        let (dir, store) = store();
+        fs::write(
+            dir.path().join("presets/future.json"),
+            r#"{"schema_version": 2, "data": {}}"#,
+        )
+        .unwrap();
+        let listing = store.list_presets().unwrap();
+        assert_eq!(listing.items.len(), 2); // built-ins only
+        assert_eq!(listing.newer, vec!["future.json".to_string()]);
+        assert!(listing.quarantined.is_empty());
+        assert!(dir.path().join("presets/future.json").exists());
+    }
+
+    #[test]
     fn builtin_presets_are_read_only() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         assert!(matches!(
             store.save_preset(&hand_and_foot()),
             Err(StoreError::BuiltinReadOnly)
@@ -736,14 +864,14 @@ mod tests {
 
     #[test]
     fn invalid_presets_are_not_saved_and_presets_can_be_deleted() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let mut bad = hand_and_foot().duplicate("Bad");
         bad.rounds.clear();
         assert!(matches!(store.save_preset(&bad), Err(StoreError::Rules(_))));
         let good = hand_and_foot().duplicate("Good");
         store.save_preset(&good).unwrap();
         store.delete_preset(&good.id).unwrap();
-        assert_eq!(store.list_presets().unwrap().0.len(), 2);
+        assert_eq!(store.list_presets().unwrap().items.len(), 2);
         assert!(matches!(
             store.delete_preset(&good.id),
             Err(StoreError::NotFound(_))
@@ -756,7 +884,7 @@ mod tests {
 
     #[test]
     fn import_list_and_read_themes() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let meta = store.import_theme("whatever.css", OCEAN).unwrap();
         assert_eq!((meta.slug.as_str(), meta.name.as_str()), ("ocean", "Ocean"));
         assert_eq!(meta.author.as_deref(), Some("Kim"));
@@ -778,7 +906,7 @@ mod tests {
 
     #[test]
     fn invalid_themes_are_rejected_and_not_saved() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let err = store
             .import_theme("bad.css", "@import url(x.css);")
             .unwrap_err();
@@ -791,7 +919,7 @@ mod tests {
 
     #[test]
     fn deleting_the_active_theme_resets_to_the_builtin() {
-        let (_dir, mut store) = store();
+        let (_dir, store) = store();
         let meta = store.import_theme("ocean.css", OCEAN).unwrap();
         store
             .save_settings(&Settings {
@@ -819,18 +947,20 @@ mod tests {
 
     #[test]
     fn invalid_utf8_game_is_quarantined_and_others_still_list() {
-        let (dir, mut store) = store();
-        store.save_game(&sample_game()).unwrap();
+        let (dir, store) = store();
+        store
+            .save_game(&sample_game(), &Revision::absent())
+            .unwrap();
         fs::write(dir.path().join("games/bad.json"), [0xff, 0xfe]).unwrap();
         let list = store.list_games().unwrap();
-        assert_eq!(list.games.len(), 1);
+        assert_eq!(list.items.len(), 1);
         assert_eq!(list.quarantined, vec!["bad.json".to_string()]);
         assert!(quarantine_has(dir.path(), "-bad.json"));
     }
 
     #[test]
     fn invalid_utf8_settings_default_and_quarantine() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         fs::write(dir.path().join("settings.json"), [0xff, 0xfe]).unwrap();
         let (settings, quarantined) = store.load_settings().unwrap();
         assert_eq!(settings, Settings::default());
@@ -840,9 +970,9 @@ mod tests {
 
     #[test]
     fn a_change_with_the_same_mtime_is_still_detected() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         let game = sample_game();
-        store.save_game(&game).unwrap();
+        let rev = store.save_game(&game, &Revision::absent()).unwrap();
         let path = dir.path().join(format!("games/{}.json", game.id));
         let mtime = fs::metadata(&path).unwrap().modified().unwrap();
         change_as_other_app(&path);
@@ -853,43 +983,58 @@ mod tests {
             .set_modified(mtime)
             .unwrap();
         assert!(matches!(
-            store.save_game(&game),
+            store.save_game(&game, &rev),
             Err(StoreError::Conflict { .. })
         ));
     }
 
     #[test]
     fn a_game_deleted_by_the_other_app_is_reported_and_can_be_kept() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         let game = sample_game();
-        store.save_game(&game).unwrap();
+        let rev = store.save_game(&game, &Revision::absent()).unwrap();
         fs::remove_file(dir.path().join(format!("games/{}.json", game.id))).unwrap();
         assert!(matches!(
-            store.save_game(&game),
+            store.save_game(&game, &rev),
             Err(StoreError::Deleted { .. })
         ));
-        store.save_game_overwrite(&game).unwrap();
-        store.save_game(&game).unwrap();
+        let rev = store.save_game_overwrite(&game).unwrap();
+        store.save_game(&game, &rev).unwrap();
     }
 
     #[test]
-    fn a_roster_created_by_the_other_app_after_we_saw_none_is_a_conflict() {
-        let (dir, mut store) = store();
-        let (mut roster, _) = store.load_roster().unwrap();
-        let mut other = Store::open(dir.path()).unwrap();
-        let (mut theirs, _) = other.load_roster().unwrap();
-        theirs.add("Kim", Utc::now()).unwrap();
-        other.save_roster(&theirs).unwrap();
-        roster.add("Jason", Utc::now()).unwrap();
+    fn a_new_game_whose_file_already_exists_is_a_conflict() {
+        let (_dir, store) = store();
+        let game = sample_game();
+        store.save_game(&game, &Revision::absent()).unwrap();
         assert!(matches!(
-            store.save_roster(&roster),
+            store.save_game(&game, &Revision::absent()),
             Err(StoreError::Conflict { .. })
         ));
     }
 
     #[test]
+    fn a_roster_created_by_the_other_app_after_we_saw_none_is_a_conflict() {
+        let (dir, store) = store();
+        let (mine, _) = store.load_roster().unwrap();
+        let mut roster = mine.value.clone();
+        let other = Store::open(dir.path()).unwrap();
+        let (theirs, _) = other.load_roster().unwrap();
+        let mut theirs_roster = theirs.value;
+        theirs_roster.add("Kim", Utc::now()).unwrap();
+        other.save_roster(&theirs_roster, &theirs.revision).unwrap();
+        roster.add("Jason", Utc::now()).unwrap();
+        assert!(matches!(
+            store.save_roster(&roster, &mine.revision),
+            Err(StoreError::Conflict { .. })
+        ));
+        let rev = store.save_roster_overwrite(&roster).unwrap();
+        store.save_roster(&roster, &rev).unwrap();
+    }
+
+    #[test]
     fn newer_schema_files_are_never_overwritten() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         let text = r#"{"schema_version": 99, "data": {}}"#;
         fs::write(dir.path().join("settings.json"), text).unwrap();
         let err = store.save_settings(&Settings::default()).unwrap_err();
@@ -905,10 +1050,12 @@ mod tests {
 
     #[test]
     fn saving_leaves_no_temp_files() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         for _ in 0..3 {
             store.save_settings(&Settings::default()).unwrap();
-            store.save_game(&sample_game()).unwrap();
+            store
+                .save_game(&sample_game(), &Revision::absent())
+                .unwrap();
         }
         let mut top: Vec<String> = fs::read_dir(dir.path())
             .unwrap()
@@ -927,7 +1074,7 @@ mod tests {
 
     #[test]
     fn list_themes_skips_unusable_css_files() {
-        let (dir, mut store) = store();
+        let (dir, store) = store();
         store.import_theme("ocean.css", OCEAN).unwrap();
         fs::write(dir.path().join("themes/My Theme.css"), ":root{}").unwrap();
         fs::write(dir.path().join("themes/binary.css"), [0xff, 0xfe]).unwrap();
