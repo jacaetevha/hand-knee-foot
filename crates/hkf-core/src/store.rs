@@ -19,7 +19,10 @@ use serde::{Deserialize, Serialize};
 use crate::error::StoreError;
 use crate::game::Game;
 use crate::ids::GameId;
+use crate::ids::PresetId;
+use crate::presets::builtin_presets;
 use crate::roster::Roster;
+use crate::rules::RuleSet;
 use crate::theme::BUILTIN_THEME_SLUG;
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -303,6 +306,60 @@ impl Store {
         self.seen.remove(&path);
         Ok(())
     }
+
+    fn preset_path(&self, id: &PresetId) -> Result<PathBuf, StoreError> {
+        check_id(id.as_str())?;
+        Ok(self.root.join("presets").join(format!("{id}.json")))
+    }
+
+    fn is_builtin_preset(id: &PresetId) -> bool {
+        builtin_presets().iter().any(|p| &p.id == id)
+    }
+
+    /// Built-ins first, then custom presets by name, plus any quarantined files.
+    pub fn list_presets(&mut self) -> Result<(Vec<RuleSet>, Vec<String>), StoreError> {
+        let mut custom = Vec::new();
+        let mut quarantined = Vec::new();
+        for entry in fs::read_dir(self.root.join("presets"))? {
+            let path = entry?.path();
+            if !has_extension(&path, "json") {
+                continue;
+            }
+            match self.read_versioned::<RuleSet>(&path) {
+                Ok(rules) => custom.push(rules),
+                Err(StoreError::Parse { .. }) => quarantined.push(self.quarantine(&path)?),
+                Err(StoreError::UnsupportedSchema { .. }) => {} // left for the newer app
+                Err(e) => return Err(e),
+            }
+        }
+        custom.sort_by_key(|r| r.name.to_lowercase());
+        let mut all = builtin_presets();
+        all.extend(custom);
+        Ok((all, quarantined))
+    }
+
+    pub fn save_preset(&mut self, rules: &RuleSet) -> Result<(), StoreError> {
+        if rules.builtin || Self::is_builtin_preset(&rules.id) {
+            return Err(StoreError::BuiltinReadOnly);
+        }
+        rules.validate()?;
+        let path = self.preset_path(&rules.id)?;
+        self.write_versioned(&path, rules, false)
+    }
+
+    /// Games keep their own rules snapshot, so deleting a preset is always safe.
+    pub fn delete_preset(&mut self, id: &PresetId) -> Result<(), StoreError> {
+        if Self::is_builtin_preset(id) {
+            return Err(StoreError::BuiltinReadOnly);
+        }
+        let path = self.preset_path(id)?;
+        if !path.exists() {
+            return Err(StoreError::NotFound(file_label(&path)));
+        }
+        fs::remove_file(&path)?;
+        self.seen.remove(&path);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -470,5 +527,58 @@ mod tests {
         touch_later(&dir.path().join(format!("games/{}.json", game.id)));
         let reloaded = store.load_game(game.id).unwrap();
         store.save_game(&reloaded).unwrap();
+    }
+
+    use crate::presets::{HAND_AND_FOOT_ID, hand_knee_and_foot};
+
+    #[test]
+    fn presets_list_builtins_first_then_custom() {
+        let (_dir, mut store) = store();
+        let custom = hand_knee_and_foot().duplicate("Grandma's rules");
+        store.save_preset(&custom).unwrap();
+        let (presets, quarantined) = store.list_presets().unwrap();
+        let names: Vec<&str> = presets.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Hand & Foot", "Hand, Knee & Foot", "Grandma's rules"]
+        );
+        assert!(quarantined.is_empty());
+        assert_eq!(presets[2], custom);
+    }
+
+    #[test]
+    fn builtin_presets_are_read_only() {
+        let (_dir, mut store) = store();
+        assert!(matches!(
+            store.save_preset(&hand_and_foot()),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+        let mut sneaky = hand_and_foot().duplicate("x");
+        sneaky.id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
+        assert!(matches!(
+            store.save_preset(&sneaky),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+        let id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
+        assert!(matches!(
+            store.delete_preset(&id),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+    }
+
+    #[test]
+    fn invalid_presets_are_not_saved_and_presets_can_be_deleted() {
+        let (_dir, mut store) = store();
+        let mut bad = hand_and_foot().duplicate("Bad");
+        bad.rounds.clear();
+        assert!(matches!(store.save_preset(&bad), Err(StoreError::Rules(_))));
+        let good = hand_and_foot().duplicate("Good");
+        store.save_preset(&good).unwrap();
+        store.delete_preset(&good.id).unwrap();
+        assert_eq!(store.list_presets().unwrap().0.len(), 2);
+        assert!(matches!(
+            store.delete_preset(&good.id),
+            Err(StoreError::NotFound(_))
+        ));
     }
 }
