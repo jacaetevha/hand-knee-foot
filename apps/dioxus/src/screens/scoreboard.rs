@@ -1,11 +1,209 @@
-//! Placeholder until Task 10.
+//! Scoreboard: standings, round grid, next round, finish (spec §8.3).
 
+use chrono::Utc;
 use dioxus::prelude::*;
+use hkf_core::game::{Game, GamePhase};
 use hkf_core::ids::GameId;
+
+use crate::app::Route;
+use crate::model::format;
+use crate::model::session::{player_names, round_progress, team_label};
+use crate::screens::{ConflictResolver, LoadFailed, use_game};
+use crate::state::use_app;
 
 #[component]
 pub fn Scoreboard(id: GameId) -> Element {
+    let app = use_app();
+    let handle = use_game(id);
+    let mut confirm_finish = use_signal(|| false);
+    let nav = use_navigator();
+
+    let game = match &*handle.session.read() {
+        Ok(session) => session.game.clone(),
+        Err(message) => return rsx! { LoadFailed { message: message.clone() } },
+    };
+    let phase = game.phase();
+    let finish = move |_| {
+        confirm_finish.set(false);
+        if handle.apply(app, |g| g.finish(Utc::now())) {
+            // Finishing early still ends on the winner screen (spec §8.5).
+            let last = handle
+                .session
+                .peek()
+                .as_ref()
+                .map_or(0, |s| s.game.rounds.len().saturating_sub(1));
+            nav.push(Route::RoundSummary { id, index: last });
+        }
+    };
+
     rsx! {
-        main { class: "page", "Scoreboard" }
+        main { class: "page",
+            div { class: "page-header",
+                div { class: "stack",
+                    h1 { "{game.rules.name}" }
+                    MetaStrip { game: game.clone() }
+                }
+                div { class: "row",
+                    match phase {
+                        GamePhase::NeedsRound { index } => rsx! {
+                            Link { class: "button primary big", to: Route::ScoreRound { id, index }, "Score round {index + 1}" }
+                        },
+                        GamePhase::OptionalRound { index } => rsx! {
+                            Link { class: "button primary big", to: Route::ScoreRound { id, index }, "Play round {index + 1} (optional)" }
+                        },
+                        GamePhase::Finished => rsx! { span { class: "tag success", "Finished" } },
+                    }
+                    if phase != GamePhase::Finished && !game.rounds.is_empty() {
+                        if confirm_finish() {
+                            span { class: "muted", "Finish now?" }
+                            button { class: "danger", onclick: finish, "Yes, finish" }
+                            button { onclick: move |_| confirm_finish.set(false), "Keep playing" }
+                        } else {
+                            button { onclick: move |_| confirm_finish.set(true), "Finish game" }
+                        }
+                    }
+                }
+            }
+            Standings { game: game.clone() }
+            if !game.rounds.is_empty() {
+                RoundGrid { game: game.clone() }
+            }
+            ConflictResolver { handle, on_resolved: |_| {} }
+        }
+    }
+}
+
+#[component]
+fn MetaStrip(game: Game) -> Element {
+    let progress = round_progress(&game);
+    rsx! {
+        div { class: "meta-strip",
+            strong { "{progress}" }
+            if let Some(rule) = game.current_round_rule() {
+                span { "Meld minimum " strong { "{format::points(rule.meld_minimum.into())}" } }
+            }
+        }
+    }
+}
+
+/// Ranked teams, leader glowing. Shared with the round summary, which
+/// animates them in (`animate`).
+#[component]
+pub fn Standings(game: Game, #[props(default)] animate: bool) -> Element {
+    let app = use_app();
+    let roster = app.roster.read().roster.clone();
+    let finished = game.is_finished();
+    let has_scores = !game.rounds.is_empty();
+    rsx! {
+        div { class: "standings",
+            for standing in game.standings() {
+                if let Some(team) = game.teams.iter().find(|t| t.id == standing.team) {
+                    div {
+                        key: "{team.id}",
+                        class: format!(
+                            "standing{}{}",
+                            if has_scores && standing.rank == 1 { " leader" } else { "" },
+                            if animate { " reveal" } else { "" },
+                        ),
+                        span { class: "rank", if finished && standing.rank == 1 { "🏆" } else { "{standing.rank}" } }
+                        div {
+                            div { class: "team-name", "{team_label(team, &roster)}" }
+                            if player_names(&roster, &team.players) != team_label(team, &roster) {
+                                div { class: "players", "{player_names(&roster, &team.players)}" }
+                            }
+                        }
+                        span { class: "total num", "{format::points(standing.total)}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn RoundGrid(game: Game) -> Element {
+    let nav = use_navigator();
+    let app = use_app();
+    let roster = app.roster.read().roster.clone();
+    let id = game.id;
+    rsx! {
+        section { class: "card",
+            div { class: "card-title",
+                h3 { "Rounds" }
+                span { class: "faint", "Click a round to fix it." }
+            }
+            table { class: "rounds",
+                thead {
+                    tr {
+                        th { "Round" }
+                        for team in game.teams.iter() {
+                            th { key: "{team.id}", "{team_label(team, &roster)}" }
+                        }
+                    }
+                }
+                tbody {
+                    for index in 0..game.rounds.len() {
+                        tr {
+                            key: "{index}",
+                            title: "Edit round {index + 1}",
+                            onclick: move |_| { nav.push(Route::ScoreRound { id, index }); },
+                            td { "{index + 1}" }
+                            for team in game.teams.iter() {
+                                {
+                                    let total = game.round_score(index, team.id).map_or(0, |s| s.total);
+                                    rsx! {
+                                        td { key: "{team.id}", class: if total < 0 { "neg" } else { "" }, "{format::signed(total)}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                tfoot {
+                    tr {
+                        td { "Total" }
+                        for (team, total) in game.totals() {
+                            td { key: "{team}", "{format::points(total)}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hkf_core::book::BookEntry;
+    use hkf_core::cards::Rank;
+    use hkf_core::ids::GameId;
+    use hkf_core::presets::hand_and_foot;
+    use hkf_core::scoring::RoundEntry;
+
+    use crate::testing::{play_round, render_route, saved_game, temp_store};
+
+    #[test]
+    fn scoreboard_shows_standings_and_the_next_round() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let teams = game.team_ids();
+        play_round(&store, game.id, |i| RoundEntry {
+            books: vec![BookEntry::clean(Rank::King)],
+            held_points: if i == 0 { 0 } else { 40 },
+            ..RoundEntry::empty(teams[i])
+        });
+        let html = render_route(&store, &format!("/game/{}", game.id));
+        assert!(html.contains("Score round 2"), "{html}");
+        assert!(html.contains("Meld minimum"), "{html}");
+        assert!(html.contains("standing leader"), "{html}");
+        assert!(html.contains("570") && html.contains("530"), "{html}"); // 500 + 70, minus 40 held
+        assert!(html.contains("Finish game"), "{html}");
+    }
+
+    #[test]
+    fn a_missing_game_fails_gently() {
+        let (_dir, store) = temp_store();
+        let html = render_route(&store, &format!("/game/{}", GameId::new()));
+        assert!(html.contains("Couldn't open this game"), "{html}");
     }
 }
