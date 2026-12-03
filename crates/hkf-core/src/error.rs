@@ -19,10 +19,14 @@ pub enum RulesError {
     OptionalBeforeRequired(usize),
     #[error("the rule set needs at least one pile")]
     NoPiles,
+    #[error("each pile can only be listed once")]
+    DuplicatePile,
     #[error("a book must have at least 3 cards")]
     BookSizeTooSmall,
     #[error("the wild-card limit for dirty books must be smaller than the book size")]
     TooManyWildsAllowed,
+    #[error("every book type needs an id and a label")]
+    UnnamedBookType,
     #[error("book type id `{0}` is used more than once")]
     DuplicateBookType(String),
     #[error("expected exactly one {kind} book type, found {found}")]
@@ -33,8 +37,14 @@ pub enum RulesError {
     SpecialRankNotSpecial { rank: String, book_type: String },
     #[error("rank {0} is mapped to more than one special book type")]
     DuplicateSpecialRank(String),
+    #[error("special book type `{0}` has no rank mapped to it, so it can never be made")]
+    UnmappedSpecialType(String),
     #[error("required book type `{0}` does not exist")]
     UnknownRequiredBook(String),
+    #[error("required book type `{0}` is listed more than once")]
+    DuplicateRequiredBook(String),
+    #[error("required book type `{0}` needs a count of at least 1")]
+    ZeroRequiredBooks(String),
 }
 
 /// Which part of a round entry a validation issue points at.

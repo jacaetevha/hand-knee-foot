@@ -39,9 +39,19 @@ impl RoundEntry {
 
 /// One book's line in the breakdown: either a value or an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BookLine {
-    pub value: Option<BookValue>,
-    pub error: Option<String>,
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum BookLine {
+    Valid(BookValue),
+    Invalid { error: String },
+}
+
+impl BookLine {
+    pub fn value(&self) -> Option<&BookValue> {
+        match self {
+            BookLine::Valid(value) => Some(value),
+            BookLine::Invalid { .. } => None,
+        }
+    }
 }
 
 /// Itemized round score. Invalid books contribute 0 so that live subtotals
@@ -64,19 +74,13 @@ pub fn score_entry(rules: &RuleSet, entry: &RoundEntry) -> RoundScore {
         .books
         .iter()
         .map(|book| match evaluate_book(rules, book) {
-            Ok(value) => BookLine {
-                value: Some(value),
-                error: None,
-            },
-            Err(error) => BookLine {
-                value: None,
-                error: Some(error),
-            },
+            Ok(value) => BookLine::Valid(value),
+            Err(error) => BookLine::Invalid { error },
         })
         .collect();
     let books_total = books
         .iter()
-        .filter_map(|line| line.value.as_ref())
+        .filter_map(BookLine::value)
         .fold(0, |acc: Points, v| acc.saturating_add(v.total));
     let red_threes = pts(u32::from(entry.red_threes_laid), rules.red_three.laid_down)
         .saturating_add(pts(
@@ -183,8 +187,9 @@ mod tests {
         };
         let s = score_entry(&hand_and_foot(), &entry);
         assert_eq!(s.total, 570);
-        assert!(s.books[0].error.is_none());
-        assert!(s.books[1].value.is_none());
-        assert!(s.books[1].error.is_some());
+        assert!(matches!(s.books[0], BookLine::Valid(_)));
+        assert!(matches!(s.books[1], BookLine::Invalid { .. }));
+        let json = serde_json::to_value(&s.books[1]).unwrap();
+        assert_eq!(json["status"], "invalid");
     }
 }

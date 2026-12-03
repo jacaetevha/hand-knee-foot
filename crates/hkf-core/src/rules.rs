@@ -10,6 +10,7 @@ use crate::error::RulesError;
 use crate::ids::{BookTypeId, PresetId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Pile {
     Hand,
     Knee,
@@ -31,6 +32,7 @@ pub struct RedThree {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BookKind {
     /// Naturals only.
     Clean,
@@ -40,6 +42,17 @@ pub enum BookKind {
     Wild,
     /// A book of a specific rank (e.g. 5s or 7s) with its own value.
     Special,
+}
+
+impl BookKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            BookKind::Clean => "clean",
+            BookKind::Dirty => "dirty",
+            BookKind::Wild => "wild-card",
+            BookKind::Special => "special",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +125,10 @@ impl RuleSet {
         if self.piles.is_empty() {
             return Err(RulesError::NoPiles);
         }
+        let mut piles = HashSet::new();
+        if !self.piles.iter().all(|p| piles.insert(*p)) {
+            return Err(RulesError::DuplicatePile);
+        }
         if self.book_size < 3 {
             return Err(RulesError::BookSizeTooSmall);
         }
@@ -121,6 +138,9 @@ impl RuleSet {
 
         let mut ids = HashSet::new();
         for book in &self.book_types {
+            if book.id.as_str().trim().is_empty() || book.label.trim().is_empty() {
+                return Err(RulesError::UnnamedBookType);
+            }
             if !ids.insert(&book.id) {
                 return Err(RulesError::DuplicateBookType(book.id.to_string()));
             }
@@ -129,7 +149,7 @@ impl RuleSet {
             let found = self.book_types.iter().filter(|b| b.kind == kind).count();
             if found != 1 {
                 return Err(RulesError::WrongKindCount {
-                    kind: format!("{kind:?}").to_lowercase(),
+                    kind: kind.label().to_string(),
                     found,
                 });
             }
@@ -161,11 +181,26 @@ impl RuleSet {
                 ));
             }
         }
+        for book in self
+            .book_types
+            .iter()
+            .filter(|b| b.kind == BookKind::Special)
+        {
+            if !self.special_ranks.iter().any(|s| s.book_type == book.id) {
+                return Err(RulesError::UnmappedSpecialType(book.id.to_string()));
+            }
+        }
+        let mut required_ids = HashSet::new();
         for required in &self.required_books {
+            let id = required.book_type.to_string();
             if self.book_type(&required.book_type).is_none() {
-                return Err(RulesError::UnknownRequiredBook(
-                    required.book_type.to_string(),
-                ));
+                return Err(RulesError::UnknownRequiredBook(id));
+            }
+            if !required_ids.insert(&required.book_type) {
+                return Err(RulesError::DuplicateRequiredBook(id));
+            }
+            if required.count == 0 {
+                return Err(RulesError::ZeroRequiredBooks(id));
             }
         }
         Ok(())
@@ -281,6 +316,54 @@ mod tests {
         assert_eq!(
             r.validate(),
             Err(RulesError::UnknownRequiredBook("bogus".into()))
+        );
+    }
+
+    #[test]
+    fn enums_serialize_as_snake_case() {
+        assert_eq!(serde_json::to_string(&Pile::Knee).unwrap(), r#""knee""#);
+        assert_eq!(
+            serde_json::to_string(&BookKind::Special).unwrap(),
+            r#""special""#
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_piles_and_unnamed_book_types() {
+        let mut r = hand_and_foot();
+        r.piles.push(Pile::Hand);
+        assert_eq!(r.validate(), Err(RulesError::DuplicatePile));
+        let mut r = hand_and_foot();
+        r.book_types[0].label = " ".into();
+        assert_eq!(r.validate(), Err(RulesError::UnnamedBookType));
+    }
+
+    #[test]
+    fn special_types_must_be_reachable() {
+        let mut r = hand_knee_and_foot();
+        r.special_ranks.retain(|s| s.rank != Rank::Seven);
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::UnmappedSpecialType("sevens".into()))
+        );
+    }
+
+    #[test]
+    fn required_books_must_be_unique_and_positive() {
+        let mut r = hand_knee_and_foot();
+        r.required_books.push(RequiredBook {
+            book_type: BookTypeId::new("clean"),
+            count: 1,
+        });
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::DuplicateRequiredBook("clean".into()))
+        );
+        let mut r = hand_knee_and_foot();
+        r.required_books[0].count = 0;
+        assert_eq!(
+            r.validate(),
+            Err(RulesError::ZeroRequiredBooks("clean".into()))
         );
     }
 

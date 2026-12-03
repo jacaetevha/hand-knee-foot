@@ -8,7 +8,7 @@ use crate::rules::{BookKind, RuleSet};
 use crate::{Points, pts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "rank", rename_all = "snake_case")]
+#[serde(tag = "kind", content = "rank", rename_all = "snake_case")]
 pub enum BookFace {
     Rank(Rank),
     Wild,
