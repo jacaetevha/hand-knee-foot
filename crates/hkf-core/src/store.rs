@@ -16,14 +16,14 @@ use directories::ProjectDirs;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::error::StoreError;
+use crate::error::{StoreError, ThemeError};
 use crate::game::Game;
 use crate::ids::GameId;
 use crate::ids::PresetId;
 use crate::presets::builtin_presets;
 use crate::roster::Roster;
 use crate::rules::RuleSet;
-use crate::theme::BUILTIN_THEME_SLUG;
+use crate::theme::{self, BUILTIN_THEME_SLUG, ThemeMeta};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -360,6 +360,94 @@ impl Store {
         self.seen.remove(&path);
         Ok(())
     }
+
+    fn theme_path(&self, slug: &str) -> Result<PathBuf, StoreError> {
+        check_id(slug)?;
+        Ok(self.root.join("themes").join(format!("{slug}.css")))
+    }
+
+    /// The built-in theme first, then uploaded themes by name.
+    pub fn list_themes(&self) -> Result<Vec<ThemeMeta>, StoreError> {
+        let mut themes = Vec::new();
+        for entry in fs::read_dir(self.root.join("themes"))? {
+            let path = entry?.path();
+            if !has_extension(&path, "css") {
+                continue;
+            }
+            let slug = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let css = fs::read_to_string(&path)?;
+            let (name, author) = theme::parse_meta(&css);
+            themes.push(ThemeMeta {
+                name: name.unwrap_or_else(|| slug.clone()),
+                slug,
+                author,
+                builtin: false,
+            });
+        }
+        themes.sort_by_key(|t| t.name.to_lowercase());
+        themes.insert(0, theme::builtin_theme());
+        Ok(themes)
+    }
+
+    /// Validate and copy an uploaded theme. The name comes from the `@name`
+    /// header, or else the file name; the slug is made unique.
+    pub fn import_theme(&mut self, file_name: &str, css: &str) -> Result<ThemeMeta, StoreError> {
+        theme::validate_css(css)?;
+        let (name, author) = theme::parse_meta(css);
+        let stem = Path::new(file_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("theme");
+        let name = name.unwrap_or_else(|| stem.to_string());
+        let base = theme::slugify(&name);
+        let mut slug = base.clone();
+        let mut n = 2;
+        while slug == BUILTIN_THEME_SLUG || self.theme_path(&slug)?.exists() {
+            slug = format!("{base}-{n}");
+            n += 1;
+        }
+        atomic_write(&self.theme_path(&slug)?, css.as_bytes())?;
+        Ok(ThemeMeta {
+            slug,
+            name,
+            author,
+            builtin: false,
+        })
+    }
+
+    /// CSS layered on top of the base stylesheet. Empty for the built-in theme.
+    pub fn theme_css(&self, slug: &str) -> Result<String, StoreError> {
+        if slug == BUILTIN_THEME_SLUG {
+            return Ok(String::new());
+        }
+        let path = self.theme_path(slug)?;
+        fs::read_to_string(&path).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => ThemeError::NotFound(slug.to_string()).into(),
+            _ => e.into(),
+        })
+    }
+
+    /// Deleting the active theme switches back to the built-in theme.
+    pub fn delete_theme(&mut self, slug: &str) -> Result<(), StoreError> {
+        if slug == BUILTIN_THEME_SLUG {
+            return Err(ThemeError::BuiltinReadOnly.into());
+        }
+        let path = self.theme_path(slug)?;
+        if !path.exists() {
+            return Err(ThemeError::NotFound(slug.to_string()).into());
+        }
+        fs::remove_file(&path)?;
+        let (mut settings, _) = self.load_settings()?;
+        if settings.active_theme == slug {
+            settings.active_theme = BUILTIN_THEME_SLUG.to_string();
+            self.save_settings(&settings)?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -579,6 +667,73 @@ mod tests {
         assert!(matches!(
             store.delete_preset(&good.id),
             Err(StoreError::NotFound(_))
+        ));
+    }
+
+    use crate::error::ThemeError;
+
+    const OCEAN: &str = "/* @name Ocean  @author Kim */\n:root { --bg: #001122; }";
+
+    #[test]
+    fn import_list_and_read_themes() {
+        let (_dir, mut store) = store();
+        let meta = store.import_theme("whatever.css", OCEAN).unwrap();
+        assert_eq!((meta.slug.as_str(), meta.name.as_str()), ("ocean", "Ocean"));
+        assert_eq!(meta.author.as_deref(), Some("Kim"));
+        let second = store.import_theme("again.css", OCEAN).unwrap();
+        assert_eq!(second.slug, "ocean-2");
+        let plain = store.import_theme("Neon Glass.css", ":root{}").unwrap();
+        assert_eq!(
+            (plain.slug.as_str(), plain.name.as_str()),
+            ("neon-glass", "Neon Glass")
+        );
+
+        let themes = store.list_themes().unwrap();
+        let slugs: Vec<&str> = themes.iter().map(|t| t.slug.as_str()).collect();
+        assert_eq!(slugs[0], BUILTIN_THEME_SLUG);
+        assert_eq!(themes.len(), 4);
+        assert_eq!(store.theme_css("ocean").unwrap(), OCEAN);
+        assert_eq!(store.theme_css(BUILTIN_THEME_SLUG).unwrap(), "");
+    }
+
+    #[test]
+    fn invalid_themes_are_rejected_and_not_saved() {
+        let (_dir, mut store) = store();
+        let err = store
+            .import_theme("bad.css", "@import url(x.css);")
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            StoreError::Theme(ThemeError::ForbiddenImport)
+        ));
+        assert_eq!(store.list_themes().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn deleting_the_active_theme_resets_to_the_builtin() {
+        let (_dir, mut store) = store();
+        let meta = store.import_theme("ocean.css", OCEAN).unwrap();
+        store
+            .save_settings(&Settings {
+                active_theme: meta.slug.clone(),
+            })
+            .unwrap();
+        store.delete_theme(&meta.slug).unwrap();
+        assert_eq!(
+            store.load_settings().unwrap().0.active_theme,
+            BUILTIN_THEME_SLUG
+        );
+        assert!(matches!(
+            store.delete_theme(BUILTIN_THEME_SLUG),
+            Err(StoreError::Theme(ThemeError::BuiltinReadOnly))
+        ));
+        assert!(matches!(
+            store.theme_css("ocean"),
+            Err(StoreError::Theme(ThemeError::NotFound(_)))
+        ));
+        assert!(matches!(
+            store.theme_css("../etc"),
+            Err(StoreError::InvalidId(_))
         ));
     }
 }
