@@ -5,6 +5,7 @@
 pub mod app;
 pub mod components;
 pub mod model;
+pub mod os;
 pub mod routes;
 pub mod screens;
 #[cfg(test)]
