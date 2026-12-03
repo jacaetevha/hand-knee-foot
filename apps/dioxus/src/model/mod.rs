@@ -2,3 +2,4 @@
 
 pub mod counter;
 pub mod format;
+pub mod setup;
