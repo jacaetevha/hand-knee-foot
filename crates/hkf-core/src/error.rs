@@ -134,6 +134,8 @@ pub enum StoreError {
     Parse { file: String, message: String },
     #[error("{file} was changed by another window or app")]
     Conflict { file: String },
+    #[error("{file} was deleted by another window or app")]
+    Deleted { file: String },
     #[error(
         "{file} was saved by a newer version of the app (format {found}; this app supports up to {supported})"
     )]
