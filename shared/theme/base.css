@@ -205,7 +205,9 @@ input, select {
   min-width: 0;
 }
 input:focus, select:focus { border-color: var(--accent); }
-input[type="number"] { width: 7em; font-variant-numeric: tabular-nums; }
+input[type="number"], input.number { width: 7em; font-variant-numeric: tabular-nums; }
+textarea { font: inherit; color: var(--text); background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); min-height: 5em; resize: vertical; }
+textarea:focus { border-color: var(--accent); }
 details > summary { cursor: pointer; }
 label.field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
 label.check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
@@ -311,6 +313,13 @@ pre.ascii { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; co
 .history-teams { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 .winner-name { color: var(--accent); }
 .player-row { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+
+/* ---------- Rules, Themes, Settings ---------- */
+
+.round-label { min-width: 5.5em; }
+input.short { width: 7em; }
+.book-type { padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.score-grid { display: grid; gap: var(--space-3) var(--space-6); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 
 /* ---------- Toasts and dialogs ---------- */
 

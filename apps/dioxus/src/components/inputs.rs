@@ -53,6 +53,47 @@ pub fn PointsInput(value: u32, label: String, on_change: EventHandler<u32>) -> E
     }
 }
 
+/// A whole number that may be negative (bonuses, red 3s caught). Blank or
+/// junk reads as 0; out-of-range values stop at the `i32` limits.
+pub fn parse_signed(text: &str) -> i32 {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let magnitude = digits
+        .parse::<i64>()
+        .unwrap_or(if digits.is_empty() { 0 } else { i64::MAX });
+    let value = if text.trim_start().starts_with('-') {
+        -magnitude
+    } else {
+        magnitude
+    };
+    value.clamp(i32::MIN.into(), i32::MAX.into()) as i32
+}
+
+/// A text box for a signed number. It keeps what was typed while it still
+/// means the same number, so "-" on the way to "-100" isn't replaced by "0".
+#[component]
+pub fn SignedInput(value: i32, label: String, on_change: EventHandler<i32>) -> Element {
+    let mut text = use_signal(|| value.to_string());
+    let shown = if parse_signed(&text.read()) == value {
+        text()
+    } else {
+        value.to_string()
+    };
+    rsx! {
+        input {
+            class: "number",
+            r#type: "text",
+            inputmode: "numeric",
+            "aria-label": "{label}",
+            value: "{shown}",
+            oninput: move |e| {
+                let typed = e.value();
+                on_change.call(parse_signed(&typed));
+                text.set(typed);
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +105,16 @@ mod tests {
         assert_eq!(parse_points("-85"), 85);
         assert_eq!(parse_points("1,240"), 1240);
         assert_eq!(parse_points("99999999999"), u32::MAX);
+    }
+
+    #[test]
+    fn parses_signed_numbers_forgivingly() {
+        assert_eq!(parse_signed(""), 0);
+        assert_eq!(parse_signed("-"), 0);
+        assert_eq!(parse_signed(" -100"), -100);
+        assert_eq!(parse_signed("1,500"), 1500);
+        assert_eq!(parse_signed("-99999999999"), i32::MIN);
+        assert_eq!(parse_signed("99999999999999999999999"), i32::MAX);
     }
 
     #[test]

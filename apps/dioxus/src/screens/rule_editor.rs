@@ -1,11 +1,472 @@
-//! Placeholder until Task 8.
+//! Rule editor: every `RuleSet` field, with the core's problems shown next
+//! to the section they belong to (spec §3.1, §8.8). Custom rule sets only.
 
 use dioxus::prelude::*;
-use hkf_core::ids::PresetId;
+use hkf_core::cards::Rank;
+use hkf_core::error::RulesField;
+use hkf_core::ids::{BookTypeId, PresetId};
+use hkf_core::presets::hand_and_foot;
+use hkf_core::rules::{BookKind, RuleSet};
+
+use crate::app::Route;
+use crate::components::inputs::{PointsInput, SignedInput, Stepper};
+use crate::model::counter::pile_label;
+use crate::model::rules_form::{
+    KINDS, PILES, add_book_type, add_required_book, add_round, add_special_rank, kind_label,
+    messages, remove_book_type, set_pile,
+};
+use crate::screens::list_presets;
+use crate::state::use_app;
 
 #[component]
 pub fn RuleEditor(id: PresetId) -> Element {
+    let mut app = use_app();
+    let nav = use_navigator();
+    // The rules as saved, or why they can't be edited here.
+    let saved: Result<RuleSet, &'static str> =
+        use_hook(
+            move || match list_presets(&mut app).into_iter().find(|p| p.id == id) {
+                Some(rules) if rules.builtin => {
+                    Err("Built-in rules can't be changed. Duplicate them to make your own.")
+                }
+                Some(rules) => Ok(rules),
+                None => Err("These rules don't exist any more."),
+            },
+        );
+    // A stand-in when there is nothing to edit; never shown.
+    let mut draft = use_signal({
+        let saved = saved.clone();
+        move || saved.unwrap_or_else(|_| hand_and_foot())
+    });
+    let mut confirm_cancel = use_signal(|| false);
+
+    let saved = match saved {
+        Ok(saved) => saved,
+        Err(message) => {
+            return rsx! {
+                main { class: "page",
+                    div { class: "card",
+                        h2 { "Can't edit these rules" }
+                        p { class: "muted", "{message}" }
+                        Link { class: "button primary", to: Route::Rules {}, "All rules" }
+                    }
+                }
+            };
+        }
+    };
+
+    let rules = draft();
+    let errors = rules.validate_all();
+    let dirty = rules != saved;
+    let problems = errors.len();
+    let special_types: Vec<(BookTypeId, String)> = rules
+        .book_types
+        .iter()
+        .filter(|b| b.kind == BookKind::Special)
+        .map(|b| (b.id.clone(), b.label.clone()))
+        .collect();
+    let all_types: Vec<(BookTypeId, String)> = rules
+        .book_types
+        .iter()
+        .map(|b| (b.id.clone(), b.label.clone()))
+        .collect();
+    let book_size = u32::from(rules.book_size);
+
+    let save = move |_| {
+        let rules = draft.peek().clone();
+        match app.store().save_preset(&rules) {
+            Ok(()) => {
+                app.info(format!("Saved “{}”.", rules.name));
+                nav.push(Route::Rules {});
+            }
+            Err(e) => app.error(format!("Couldn't save the rules: {e}")),
+        }
+    };
+
     rsx! {
-        main { class: "page", h1 { "Edit rules" } }
+        main { class: "page rule-editor",
+            div { class: "page-header sticky",
+                div {
+                    h1 { "Edit rules" }
+                    span { class: "muted", "Games already started keep the rules they began with." }
+                }
+                div { class: "row",
+                    if confirm_cancel() {
+                        span { class: "error", "Discard your changes?" }
+                        Link { class: "button danger", to: Route::Rules {}, "Discard" }
+                        button { class: "ghost", onclick: move |_| confirm_cancel.set(false), "Keep editing" }
+                    } else {
+                        if dirty {
+                            button { class: "ghost", onclick: move |_| confirm_cancel.set(true), "Cancel" }
+                        } else {
+                            Link { class: "button ghost", to: Route::Rules {}, "Cancel" }
+                        }
+                        if problems > 0 {
+                            span { class: "error",
+                                if problems == 1 { "1 problem to fix" } else { "{problems} problems to fix" }
+                            }
+                        }
+                        button { class: "primary big", disabled: problems > 0 || !dirty, onclick: save, "Save rules" }
+                    }
+                }
+            }
+
+            section { class: "card",
+                h2 { "Name and notes" }
+                label { class: "field",
+                    "Name"
+                    input { value: "{rules.name}", oninput: move |e| draft.write().name = e.value() }
+                }
+                Problems { messages: messages(&errors, RulesField::Name) }
+                label { class: "field",
+                    "Notes (shown while scoring; not enforced)"
+                    textarea { value: "{rules.notes}", oninput: move |e| draft.write().notes = e.value() }
+                }
+            }
+
+            section { class: "card",
+                h2 { "Rounds" }
+                p { class: "muted", "Optional rounds come last; players decide at the table whether to play them." }
+                div { class: "stack",
+                    for (i , round) in rules.rounds.iter().copied().enumerate() {
+                        div { key: "{i}", class: "row",
+                            strong { class: "round-label", "Round {i + 1}" }
+                            label { class: "row muted",
+                                "Meld minimum"
+                                PointsInput {
+                                    value: round.meld_minimum,
+                                    label: "Meld minimum for round {i + 1}",
+                                    on_change: move |n| draft.write().rounds[i].meld_minimum = n,
+                                }
+                            }
+                            label { class: "check",
+                                input {
+                                    r#type: "checkbox",
+                                    checked: round.optional,
+                                    onchange: move |e| draft.write().rounds[i].optional = e.checked(),
+                                }
+                                "Optional"
+                            }
+                            button {
+                                class: "ghost",
+                                "aria-label": "Remove round {i + 1}",
+                                onclick: move |_| { draft.write().rounds.remove(i); },
+                                "✕"
+                            }
+                        }
+                    }
+                }
+                div { class: "row",
+                    button { onclick: move |_| add_round(&mut draft.write()), "＋ Add a round" }
+                }
+                Problems { messages: messages(&errors, RulesField::Rounds) }
+            }
+
+            section { class: "card",
+                h2 { "Piles" }
+                p { class: "muted", "Each player's piles of cards, played in this order." }
+                div { class: "row",
+                    for pile in PILES {
+                        label { class: "check",
+                            input {
+                                r#type: "checkbox",
+                                checked: rules.piles.contains(&pile),
+                                onchange: move |e| set_pile(&mut draft.write(), pile, e.checked()),
+                            }
+                            "{pile_label(pile)}"
+                        }
+                    }
+                }
+                Problems { messages: messages(&errors, RulesField::Piles) }
+            }
+
+            section { class: "card",
+                h2 { "Books" }
+                div { class: "stepper-row",
+                    span { "Cards in a book" }
+                    Stepper {
+                        value: book_size,
+                        min: 3,
+                        max: 13,
+                        label: "cards in a book",
+                        on_change: move |n: u32| draft.write().book_size = u8::try_from(n).unwrap_or(u8::MAX),
+                    }
+                }
+                Problems { messages: messages(&errors, RulesField::BookSize) }
+                div { class: "stepper-row",
+                    span { "Most wild cards in a dirty book" }
+                    Stepper {
+                        value: u32::from(rules.max_wilds_in_dirty),
+                        max: 12,
+                        label: "wild cards allowed in a dirty book",
+                        on_change: move |n: u32| draft.write().max_wilds_in_dirty = u8::try_from(n).unwrap_or(u8::MAX),
+                    }
+                }
+                Problems { messages: messages(&errors, RulesField::MaxWildsInDirty) }
+            }
+
+            section { class: "card",
+                h2 { "Book types" }
+                p { class: "muted",
+                    "A book's bonus is added to the value of its cards. Every rule set has one Clean and one Dirty type; "
+                    "a Wild card type and special-rank types (like 7s) are optional."
+                }
+                div { class: "stack",
+                    for (i , book) in rules.book_types.iter().cloned().enumerate() {
+                        div { key: "{book.id}", class: "row book-type",
+                            input {
+                                "aria-label": "Book type name",
+                                value: "{book.label}",
+                                oninput: move |e| draft.write().book_types[i].label = e.value(),
+                            }
+                            select {
+                                "aria-label": "Kind of book",
+                                onchange: move |e| {
+                                    if let Some(kind) = e.value().parse::<usize>().ok().and_then(|k| KINDS.get(k)) {
+                                        draft.write().book_types[i].kind = *kind;
+                                    }
+                                },
+                                for (k , kind) in KINDS.into_iter().enumerate() {
+                                    option { value: "{k}", selected: kind == book.kind, "{kind_label(kind)}" }
+                                }
+                            }
+                            label { class: "row muted",
+                                "Bonus"
+                                SignedInput {
+                                    value: book.points,
+                                    label: "Bonus for a {book.label} book",
+                                    on_change: move |n| draft.write().book_types[i].points = n,
+                                }
+                            }
+                            label { class: "row muted",
+                                "Color"
+                                input {
+                                    class: "short",
+                                    "aria-label": "Color hint for {book.label}",
+                                    value: "{book.color}",
+                                    oninput: move |e| draft.write().book_types[i].color = e.value(),
+                                }
+                            }
+                            if book.kind == BookKind::Special {
+                                label { class: "check",
+                                    input {
+                                        r#type: "checkbox",
+                                        checked: book.allow_wilds,
+                                        onchange: move |e| draft.write().book_types[i].allow_wilds = e.checked(),
+                                    }
+                                    "Wild cards allowed"
+                                }
+                            }
+                            button {
+                                class: "ghost",
+                                "aria-label": "Remove {book.label}",
+                                onclick: move |_| remove_book_type(&mut draft.write(), i),
+                                "✕"
+                            }
+                        }
+                    }
+                }
+                div { class: "row",
+                    button { onclick: move |_| add_book_type(&mut draft.write()), "＋ Add a book type" }
+                }
+                Problems { messages: messages(&errors, RulesField::BookTypes) }
+            }
+
+            section { class: "card",
+                h2 { "Special ranks" }
+                p { class: "muted", "A book of one of these ranks counts as its special type instead of clean or dirty." }
+                div { class: "stack",
+                    for (i , special) in rules.special_ranks.iter().cloned().enumerate() {
+                        div { key: "{i}", class: "row",
+                            select {
+                                "aria-label": "Rank",
+                                onchange: move |e| {
+                                    if let Some(rank) = e.value().parse::<usize>().ok().and_then(|r| Rank::ALL.get(r)) {
+                                        draft.write().special_ranks[i].rank = *rank;
+                                    }
+                                },
+                                for (r , rank) in Rank::ALL.into_iter().enumerate() {
+                                    option { value: "{r}", selected: rank == special.rank, "{rank.label()}s" }
+                                }
+                            }
+                            span { class: "muted", "make a" }
+                            BookTypeSelect {
+                                choices: special_types.clone(),
+                                selected: special.book_type.clone(),
+                                missing: all_types
+                                    .iter()
+                                    .find(|(id, _)| *id == special.book_type)
+                                    .map_or("(missing)".to_string(), |(_, name)| format!("{name} (not special)")),
+                                label: "Book type for this rank",
+                                on_change: move |id| draft.write().special_ranks[i].book_type = id,
+                            }
+                            span { class: "muted", "book" }
+                            button {
+                                class: "ghost",
+                                "aria-label": "Remove this rank",
+                                onclick: move |_| { draft.write().special_ranks.remove(i); },
+                                "✕"
+                            }
+                        }
+                    }
+                }
+                div { class: "row",
+                    button {
+                        disabled: special_types.is_empty(),
+                        title: if special_types.is_empty() { "Add a special-rank book type first" } else { "" },
+                        onclick: move |_| { add_special_rank(&mut draft.write()); },
+                        "＋ Add a special rank"
+                    }
+                }
+                Problems { messages: messages(&errors, RulesField::SpecialRanks) }
+            }
+
+            section { class: "card",
+                h2 { "Making book" }
+                p { class: "muted", "Books a team must have before it may go out. Leave empty for no requirement." }
+                div { class: "stack",
+                    for (i , required) in rules.required_books.iter().cloned().enumerate() {
+                        div { key: "{i}", class: "row",
+                            Stepper {
+                                value: u32::from(required.count),
+                                min: 1,
+                                max: 9,
+                                label: "books needed",
+                                on_change: move |n: u32| draft.write().required_books[i].count = u8::try_from(n).unwrap_or(u8::MAX),
+                            }
+                            span { class: "muted", "×" }
+                            BookTypeSelect {
+                                choices: all_types.clone(),
+                                selected: required.book_type.clone(),
+                                missing: "(missing)",
+                                label: "Required book type",
+                                on_change: move |id| draft.write().required_books[i].book_type = id,
+                            }
+                            button {
+                                class: "ghost",
+                                "aria-label": "Remove this requirement",
+                                onclick: move |_| { draft.write().required_books.remove(i); },
+                                "✕"
+                            }
+                        }
+                    }
+                }
+                div { class: "row",
+                    button {
+                        disabled: rules.required_books.len() >= rules.book_types.len(),
+                        onclick: move |_| { add_required_book(&mut draft.write()); },
+                        "＋ Require a book"
+                    }
+                }
+                Problems { messages: messages(&errors, RulesField::RequiredBooks) }
+            }
+
+            section { class: "card",
+                h2 { "Scoring" }
+                div { class: "score-grid",
+                    ValueField { label: "Joker", value: rules.card_values.joker, on_change: move |n| draft.write().card_values.joker = n }
+                    ValueField { label: "2 (wild)", value: rules.card_values.two, on_change: move |n| draft.write().card_values.two = n }
+                    ValueField { label: "Ace", value: rules.card_values.ace, on_change: move |n| draft.write().card_values.ace = n }
+                    ValueField { label: "8 to King", value: rules.card_values.eight_to_king, on_change: move |n| draft.write().card_values.eight_to_king = n }
+                    ValueField { label: "4 to 7", value: rules.card_values.four_to_seven, on_change: move |n| draft.write().card_values.four_to_seven = n }
+                    ValueField { label: "Black 3", value: rules.card_values.black_three, on_change: move |n| draft.write().card_values.black_three = n }
+                    ValueField { label: "Red 3 laid down", value: rules.red_three.laid_down, on_change: move |n| draft.write().red_three.laid_down = n }
+                    ValueField { label: "Red 3 caught in hand", value: rules.red_three.caught, on_change: move |n| draft.write().red_three.caught = n }
+                    ValueField { label: "Going out bonus", value: rules.going_out_bonus, on_change: move |n| draft.write().going_out_bonus = n }
+                    ValueField { label: "Going down first bonus", value: rules.going_down_first_bonus, on_change: move |n| draft.write().going_down_first_bonus = n }
+                }
+            }
+        }
+    }
+}
+
+/// The core's messages for one section, if any.
+#[component]
+fn Problems(messages: Vec<String>) -> Element {
+    rsx! {
+        if !messages.is_empty() {
+            ul { class: "issues",
+                for message in messages {
+                    li { "{message}" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn ValueField(label: String, value: i32, on_change: EventHandler<i32>) -> Element {
+    rsx! {
+        label { class: "stepper-row",
+            span { "{label}" }
+            SignedInput { value, label: label.clone(), on_change }
+        }
+    }
+}
+
+#[component]
+fn BookTypeSelect(
+    choices: Vec<(BookTypeId, String)>,
+    selected: BookTypeId,
+    label: String,
+    /// What to show when `selected` isn't one of `choices`.
+    missing: String,
+    on_change: EventHandler<BookTypeId>,
+) -> Element {
+    // A choice that isn't allowed here still shows, so the problem message
+    // next to it makes sense.
+    let known = choices.iter().any(|(id, _)| *id == selected);
+    rsx! {
+        select {
+            "aria-label": "{label}",
+            onchange: move |e| on_change.call(BookTypeId::new(e.value())),
+            if !known {
+                option { value: "{selected}", selected: true, "{missing}" }
+            }
+            for (id , name) in choices {
+                option { value: "{id}", selected: id == selected, "{name}" }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hkf_core::presets::hand_knee_and_foot;
+
+    use crate::testing::{render_route, temp_store};
+
+    #[test]
+    fn the_editor_shows_every_section_for_custom_rules() {
+        let (_dir, store) = temp_store();
+        let mine = hand_knee_and_foot().duplicate("House rules");
+        store.save_preset(&mine).unwrap();
+        let html = render_route(&store, &format!("/rules/{}", mine.id));
+        for text in [
+            "Edit rules",
+            r#"value="House rules""#,
+            "Round 5",
+            ">Knee<",
+            "Cards in a book",
+            r#"value="Wild""#,
+            "Wild cards allowed",
+            ">7s<",
+            "Making book",
+            "Going down first bonus",
+        ] {
+            assert!(html.contains(text), "{text}: {html}");
+        }
+        // Nothing changed yet, so there is nothing to save.
+        assert!(html.contains(r#"class="primary big" disabled"#), "{html}");
+        assert!(!html.contains("problem"), "{html}");
+    }
+
+    #[test]
+    fn built_in_rules_cannot_be_edited() {
+        let (_dir, store) = temp_store();
+        let html = render_route(&store, "/rules/builtin-hkf");
+        assert!(html.contains("Duplicate them"), "{html}");
+        let html = render_route(&store, "/rules/no-such-rules");
+        assert!(html.contains("don't exist"), "{html}");
     }
 }
