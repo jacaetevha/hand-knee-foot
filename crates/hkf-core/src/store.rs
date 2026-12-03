@@ -17,6 +17,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::error::StoreError;
+use crate::game::Game;
+use crate::ids::GameId;
 use crate::roster::Roster;
 use crate::theme::BUILTIN_THEME_SLUG;
 
@@ -49,6 +51,17 @@ impl Default for Settings {
             active_theme: BUILTIN_THEME_SLUG.to_string(),
         }
     }
+}
+
+/// Result of scanning the games folder.
+#[derive(Debug, Default)]
+pub struct GameList {
+    /// Most recently updated first.
+    pub games: Vec<Game>,
+    /// Files that could not be read and were moved to `quarantine/`.
+    pub quarantined: Vec<String>,
+    /// Files written by a newer app version, left in place.
+    pub newer: Vec<String>,
 }
 
 pub struct Store {
@@ -241,6 +254,55 @@ impl Store {
     pub fn save_roster_overwrite(&mut self, roster: &Roster) -> Result<(), StoreError> {
         self.write_versioned(&self.roster_path(), roster, false)
     }
+
+    fn game_path(&self, id: GameId) -> PathBuf {
+        self.root.join("games").join(format!("{id}.json"))
+    }
+
+    pub fn list_games(&mut self) -> Result<GameList, StoreError> {
+        let mut list = GameList::default();
+        for entry in fs::read_dir(self.root.join("games"))? {
+            let path = entry?.path();
+            if !has_extension(&path, "json") {
+                continue;
+            }
+            match self.read_versioned::<Game>(&path) {
+                Ok(game) => list.games.push(game),
+                Err(StoreError::Parse { .. }) => list.quarantined.push(self.quarantine(&path)?),
+                Err(StoreError::UnsupportedSchema { file, .. }) => list.newer.push(file),
+                Err(e) => return Err(e),
+            }
+        }
+        list.games.sort_by_key(|g| std::cmp::Reverse(g.updated_at));
+        Ok(list)
+    }
+
+    pub fn load_game(&mut self, id: GameId) -> Result<Game, StoreError> {
+        let path = self.game_path(id);
+        self.read_versioned(&path)
+    }
+
+    /// Fails with `Conflict` if the other app changed this game since we last
+    /// read or wrote it. The UI then offers Reload (`load_game`) or Overwrite.
+    pub fn save_game(&mut self, game: &Game) -> Result<(), StoreError> {
+        let path = self.game_path(game.id);
+        self.write_versioned(&path, game, true)
+    }
+
+    pub fn save_game_overwrite(&mut self, game: &Game) -> Result<(), StoreError> {
+        let path = self.game_path(game.id);
+        self.write_versioned(&path, game, false)
+    }
+
+    pub fn delete_game(&mut self, id: GameId) -> Result<(), StoreError> {
+        let path = self.game_path(id);
+        if !path.exists() {
+            return Err(StoreError::NotFound(file_label(&path)));
+        }
+        fs::remove_file(&path)?;
+        self.seen.remove(&path);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -323,5 +385,90 @@ mod tests {
         roster.add("Jason", Utc::now()).unwrap();
         store.save_roster(&roster).unwrap();
         assert_eq!(store.load_roster().unwrap().0, roster);
+    }
+
+    use crate::game::{Game, Team};
+    use crate::ids::PlayerId;
+    use crate::presets::hand_and_foot;
+    use std::time::Duration;
+
+    fn sample_game() -> Game {
+        let teams = vec![
+            Team::new("A", vec![PlayerId::new()]),
+            Team::new("B", vec![PlayerId::new()]),
+        ];
+        Game::new(hand_and_foot(), teams, Utc::now()).unwrap()
+    }
+
+    fn touch_later(path: &Path) {
+        File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() + Duration::from_secs(60))
+            .unwrap();
+    }
+
+    #[test]
+    fn games_round_trip_list_and_delete() {
+        let (_dir, mut store) = store();
+        let mut older = sample_game();
+        older.updated_at = Utc::now() - chrono::Duration::hours(1);
+        let newer = sample_game();
+        store.save_game(&older).unwrap();
+        store.save_game(&newer).unwrap();
+        assert_eq!(store.load_game(newer.id).unwrap(), newer);
+        let list = store.list_games().unwrap();
+        let ids: Vec<_> = list.games.iter().map(|g| g.id).collect();
+        assert_eq!(ids, vec![newer.id, older.id]); // most recently updated first
+        store.delete_game(older.id).unwrap();
+        assert_eq!(store.list_games().unwrap().games.len(), 1);
+        assert!(matches!(
+            store.delete_game(older.id),
+            Err(StoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn list_quarantines_corrupt_games_and_skips_newer_ones() {
+        let (dir, mut store) = store();
+        store.save_game(&sample_game()).unwrap();
+        fs::write(dir.path().join("games/broken.json"), "not json").unwrap();
+        fs::write(
+            dir.path().join("games/future.json"),
+            r#"{"schema_version": 2, "data": {}}"#,
+        )
+        .unwrap();
+        let list = store.list_games().unwrap();
+        assert_eq!(list.games.len(), 1);
+        assert_eq!(list.quarantined, vec!["broken.json".to_string()]);
+        assert_eq!(list.newer, vec!["future.json".to_string()]);
+        assert!(dir.path().join("quarantine/broken.json").exists());
+        assert!(dir.path().join("games/future.json").exists());
+    }
+
+    #[test]
+    fn saving_after_another_app_changed_the_file_is_a_conflict() {
+        let (dir, mut store) = store();
+        let game = sample_game();
+        store.save_game(&game).unwrap();
+        store.save_game(&game).unwrap(); // our own writes never conflict
+        touch_later(&dir.path().join(format!("games/{}.json", game.id)));
+        assert!(matches!(
+            store.save_game(&game),
+            Err(StoreError::Conflict { .. })
+        ));
+        store.save_game_overwrite(&game).unwrap();
+        store.save_game(&game).unwrap(); // overwrite refreshed the remembered time
+    }
+
+    #[test]
+    fn reload_clears_a_conflict() {
+        let (dir, mut store) = store();
+        let game = sample_game();
+        store.save_game(&game).unwrap();
+        touch_later(&dir.path().join(format!("games/{}.json", game.id)));
+        let reloaded = store.load_game(game.id).unwrap();
+        store.save_game(&reloaded).unwrap();
     }
 }
