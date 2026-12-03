@@ -460,7 +460,12 @@ Decided when phase 3 started (2026-12-03), after both Dioxus plans shipped.
 - **Types:** `ts-rs` behind a `ts` feature on `hkf-core` and `hkf-app` (and always on in
   `hkf-tauri`). Bindings are written to `apps/tauri/src/lib/bindings/` and committed; a check
   fails when they are stale. `Points`/`i64` map to `number`.
-- **Backend: `apps/tauri/src-tauri` (crate `hkf-tauri`, a workspace member).** Tauri 2 (2.13).
+- **Backend: `apps/tauri/src-tauri` (crate `hkf-tauri`), its own Cargo workspace.** Tauri 2
+  (2.13). It can't be a member of the root workspace: Dioxus 0.7 (wry 0.53) needs
+  `webkit2gtk-sys` 2.0 and Tauri 2.13 (wry 0.58) needs 3.x, and both declare
+  `links = "web_kit2"`, so Cargo refuses to put them in one lockfile. The root `Cargo.toml`
+  excludes it; it has its own `Cargo.lock` and `target/`, and uses `hkf-core` and `hkf-app` as
+  path dependencies. Its commands run with `--manifest-path apps/tauri/src-tauri/Cargo.toml`.
   Thin `#[tauri::command]` functions over `hkf-core`/`hkf-app`; managed state is the `Store` and
   the `RosterSession` (behind a `Mutex`). Commands are plain functions of
   (state, arguments) so integration tests call them directly against a temp store, without a
