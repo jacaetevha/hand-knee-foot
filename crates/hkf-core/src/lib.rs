@@ -7,6 +7,7 @@
 /// arithmetic throughout so that no input can overflow.
 pub type Points = i64;
 
+pub mod book;
 pub mod cards;
 pub mod error;
 pub mod ids;
