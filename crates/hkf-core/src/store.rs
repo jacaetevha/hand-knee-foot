@@ -104,14 +104,21 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     loop {
         match tmp.persist(path) {
             Ok(_) => return Ok(()),
-            Err(e) if e.error.kind() == io::ErrorKind::PermissionDenied && retries < 3 => {
+            Err(e) if is_transient_lock(&e.error) && retries < 5 => {
                 retries += 1;
-                thread::sleep(Duration::from_millis(50));
+                thread::sleep(Duration::from_millis(25 << retries)); // 50..800 ms
                 tmp = e.file;
             }
             Err(e) => return Err(e.error),
         }
     }
+}
+
+/// Access denied, or (Windows) a sharing / lock violation: usually an
+/// antivirus or indexer holding the file for a moment.
+fn is_transient_lock(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
 }
 
 /// Ids used in file names: non-empty ASCII letters, digits and dashes.
@@ -198,6 +205,19 @@ impl Store {
         check_conflict: bool,
     ) -> Result<(), StoreError> {
         let existing = Self::current(path)?;
+        // Checked first: overwriting a newer file can never succeed, so asking
+        // the user about a conflict would be pointless.
+        // A file whose version cannot be probed is corrupt and may be replaced.
+        if let Some((_, bytes)) = &existing
+            && let Ok(probe) = serde_json::from_slice::<Probe>(bytes)
+            && probe.schema_version > SCHEMA_VERSION
+        {
+            return Err(StoreError::UnsupportedSchema {
+                file: file_label(path),
+                found: probe.schema_version,
+                supported: SCHEMA_VERSION,
+            });
+        }
         if check_conflict {
             let file = file_label(path);
             let now = existing.as_ref().map(|(hash, _)| *hash);
@@ -211,17 +231,6 @@ impl Store {
                 // Absent, and expected to be (or a first save).
                 (_, None) => {}
             }
-        }
-        // A file whose version cannot be probed is corrupt and may be replaced.
-        if let Some((_, bytes)) = &existing
-            && let Ok(probe) = serde_json::from_slice::<Probe>(bytes)
-            && probe.schema_version > SCHEMA_VERSION
-        {
-            return Err(StoreError::UnsupportedSchema {
-                file: file_label(path),
-                found: probe.schema_version,
-                supported: SCHEMA_VERSION,
-            });
         }
         let json = serde_json::to_vec_pretty(&EnvelopeOut {
             schema_version: SCHEMA_VERSION,
