@@ -1,0 +1,41 @@
+use hkf_core::error::{Field, GameError, StoreError, ValidationError, ValidationIssue};
+use hkf_tauri::change::GameChange;
+use hkf_tauri::error::CommandError;
+use serde_json::json;
+
+#[test]
+fn errors_serialize_as_kind_message_details() {
+    let not_found = CommandError::from(StoreError::NotFound("x.json".into()));
+    assert_eq!(
+        serde_json::to_value(not_found).unwrap(),
+        json!({"kind": "not_found", "message": "x.json not found", "details": null})
+    );
+
+    let invalid = CommandError::from(GameError::Validation(ValidationError(vec![
+        ValidationIssue {
+            team: None,
+            field: Field::Entries,
+            message: "x".into(),
+        },
+    ])));
+    let value = serde_json::to_value(invalid).unwrap();
+    assert_eq!(value["kind"], "validation");
+    assert_eq!(value["details"]["issues"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn game_changes_read_tagged_json() {
+    let read = |s: &str| serde_json::from_str::<GameChange>(s).unwrap();
+    assert_eq!(read(r#"{"kind":"finish"}"#), GameChange::Finish);
+    assert_eq!(
+        read(r#"{"kind":"edit_round","index":0,"entries":[]}"#),
+        GameChange::EditRound {
+            index: 0,
+            entries: vec![]
+        }
+    );
+    assert_eq!(
+        read(r#"{"kind":"record_round","entries":[]}"#),
+        GameChange::RecordRound { entries: vec![] }
+    );
+}

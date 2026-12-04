@@ -1,0 +1,95 @@
+//! The `#[tauri::command]`s: each one a call into `api`.
+
+use hkf_core::cards::{CardCounts, CardValues};
+use hkf_core::game::Game;
+use hkf_core::ids::{GameId, TeamId};
+use hkf_core::roster::Roster;
+use hkf_core::rules::RuleSet;
+use hkf_core::scoring::RoundEntry;
+use hkf_core::store::{Loaded, Revision};
+use tauri::State;
+
+use crate::api;
+use crate::change::GameChange;
+use crate::error::CommandError;
+use crate::state::AppState;
+use crate::view::{GameView, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup};
+
+#[tauri::command]
+pub fn startup(state: State<'_, AppState>) -> Result<Startup, CommandError> {
+    api::startup(&state)
+}
+
+#[tauri::command]
+pub fn home(state: State<'_, AppState>) -> Result<Home, CommandError> {
+    api::home(&state)
+}
+
+#[tauri::command]
+pub fn list_presets(state: State<'_, AppState>) -> Result<Presets, CommandError> {
+    api::list_presets(&state)
+}
+
+#[tauri::command]
+pub fn start_game(
+    state: State<'_, AppState>,
+    rules: RuleSet,
+    teams: Vec<NewTeam>,
+) -> Result<Loaded<Game>, CommandError> {
+    api::start_game(&state, rules, teams)
+}
+
+#[tauri::command]
+pub fn load_game(state: State<'_, AppState>, id: GameId) -> Result<Loaded<Game>, CommandError> {
+    api::load_game(&state, id)
+}
+
+#[tauri::command]
+pub fn game_view(state: State<'_, AppState>, game: Game) -> Result<GameView, CommandError> {
+    api::game_view(&state, game)
+}
+
+#[tauri::command]
+pub fn change_game(
+    state: State<'_, AppState>,
+    game: Game,
+    revision: Revision,
+    change: GameChange,
+) -> Result<Loaded<Game>, CommandError> {
+    api::change_game(&state, game, revision, change)
+}
+
+#[tauri::command]
+pub fn overwrite_game(
+    state: State<'_, AppState>,
+    game: Game,
+) -> Result<Loaded<Game>, CommandError> {
+    api::overwrite_game(&state, game)
+}
+
+#[tauri::command]
+pub fn preview_round(
+    rules: RuleSet,
+    teams: Vec<TeamId>,
+    entries: Vec<RoundEntry>,
+) -> Result<RoundPreview, CommandError> {
+    api::preview_round(rules, teams, entries)
+}
+
+#[tauri::command]
+pub fn count_points(values: CardValues, piles: Vec<CardCounts>) -> Result<u32, CommandError> {
+    api::count_points(values, piles)
+}
+
+#[tauri::command]
+pub fn roster(state: State<'_, AppState>) -> Result<Roster, CommandError> {
+    api::roster(&state)
+}
+
+#[tauri::command]
+pub fn find_or_add_player(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<PlayerAdded, CommandError> {
+    api::find_or_add_player(&state, name)
+}

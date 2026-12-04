@@ -1420,12 +1420,15 @@ dependencies = [
 name = "hkf-tauri"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "hkf-app",
  "hkf-core",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tempfile",
+ "ts-rs",
 ]
 
 [[package]]
