@@ -1,0 +1,4 @@
+# Generated files compared byte for byte by apps/tauri/src-tauri/tests/bindings.rs:
+# keep LF on every platform (Windows checkouts would otherwise get CRLF).
+apps/tauri/src/lib/bindings/*.ts text eol=lf
+apps/tauri/src/test/presets.json text eol=lf
