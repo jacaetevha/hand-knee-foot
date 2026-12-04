@@ -326,8 +326,9 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
 3. **Scoreboard:** ranked teams with leader highlight, round X of Y, the current meld minimum,
    a "Score Round N" button, an expandable round-by-round grid (click a cell to edit that round),
    and Finish Game.
-4. **Score Round:** a tab or column per team with the book builder (rank chips 4–A + Wild if
-   available; per-book 2s/Jokers steppers; derived type and value shown on each book), red 3
+4. **Score Round:** a tab or column per team with the book builder (a fanned row of small playing cards 4–A + a
+   Wild card if available, drawn in HTML/CSS with a decorative suit per rank; each book shows
+   its card too; per-book 2s/Jokers steppers; derived type and value shown on each book), red 3
    steppers, other table points and held points (each with a counter popover), and went-down-first
    and went-out toggles. Live subtotals; inline validation messages; Save disabled until valid.
 5. **Round summary:** an animated reveal of round scores and new standings → Continue, or the

@@ -43,6 +43,13 @@
   --book-wild: #6b4fa8;
   --book-special: #2a6f8f;
 
+  /* Playing cards (the book picker and each book's face) */
+  --card-face: #fbf8f1;
+  --card-edge: rgba(0, 0, 0, 0.22);
+  --card-red: #c0262d;
+  --card-black: #1d1d1f;
+  --card-wild: #6b4fa8;
+
   /* Type */
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
@@ -265,7 +272,46 @@ table.rounds tfoot td { font-weight: 700; border-bottom: none; }
 .subtotal { font-family: var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .chip { padding: var(--space-1) var(--space-2); min-width: 2.4em; border-radius: var(--radius-sm); font-weight: 600; }
-.chip.wild { border-color: var(--book-wild); }
+
+/* Playing cards: the book picker and each book's face. */
+/* The picker is fanned like a hand: each card overlaps the one before, and
+   the top-left corner still shows its rank. */
+.card-picker { display: flex; flex-wrap: wrap; row-gap: var(--space-2); padding: var(--space-2) 0 var(--space-1) 0.8em; }
+.card-picker .card-pick { margin-left: -0.8em; }
+.playing-card {
+  position: relative; display: block; flex-shrink: 0;
+  width: 2.75em; height: 3.85em;
+  border-radius: 6px; border: 1px solid var(--card-edge);
+  background: var(--card-face); box-shadow: var(--shadow-sm);
+  font-family: var(--font-body); font-weight: 700; line-height: 1;
+  font-variant-numeric: lining-nums;
+}
+.playing-card.red { color: var(--card-red); }
+.playing-card.black { color: var(--card-black); }
+.playing-card.wild { color: var(--card-wild); }
+.playing-card .corner {
+  position: absolute; top: 0.22em; left: 0.24em;
+  display: flex; flex-direction: column; align-items: center; gap: 0.05em;
+  font-size: 0.7em; letter-spacing: -0.05em;
+}
+.playing-card .corner.bottom { top: auto; left: auto; bottom: 0.22em; right: 0.24em; transform: rotate(180deg); }
+.playing-card .pip { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.5em; }
+.playing-card .caption {
+  position: absolute; left: 0; right: 0; bottom: 0.5em; text-align: center;
+  font-family: var(--font-body); font-size: 0.5em; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.playing-card.wild .pip { padding-bottom: 0.35em; }
+
+button.card-pick {
+  padding: 0; border: none; background: none; border-radius: 6px;
+  font-size: var(--text-md);
+  transition: transform var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+}
+button.card-pick:hover:not(:disabled), button.card-pick:focus-visible { background: none; transform: translateY(-6px); z-index: 1; }
+button.card-pick:focus-visible { box-shadow: none; }
+button.card-pick:focus-visible .playing-card { box-shadow: var(--focus-ring); }
+button.card-pick:hover:not(:disabled) .playing-card { box-shadow: var(--shadow); border-color: var(--accent); }
+button.card-pick:active:not(:disabled) { transform: translateY(-1px); }
 
 .books { display: flex; flex-direction: column; gap: var(--space-2); }
 .book {
@@ -279,11 +325,7 @@ table.rounds tfoot td { font-weight: 700; border-bottom: none; }
 .book.wild { border-left-color: var(--book-wild); }
 .book.special { border-left-color: var(--book-special); }
 .book.invalid { border-left-color: var(--danger); background: var(--danger-soft); }
-.book .face {
-  width: 2.4em; height: 3.2em; display: grid; place-items: center;
-  border-radius: 6px; background: var(--text); color: var(--accent-contrast);
-  font-family: var(--font-display); font-weight: 700; box-shadow: var(--shadow-sm);
-}
+.book .face { border-radius: 6px; font-size: var(--text-lg); }
 .book .wilds { display: flex; gap: var(--space-3); flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-muted); }
 .book .value { text-align: right; font-variant-numeric: tabular-nums; }
 .book .kind { font-size: var(--text-xs); color: var(--text-muted); }

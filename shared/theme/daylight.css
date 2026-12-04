@@ -30,6 +30,9 @@
   --book-wild: #6b4fa8;
   --book-special: #1f7a8c;
 
+  --card-face: #ffffff;
+  --card-edge: rgba(60, 45, 20, 0.3);
+
   --shadow: 0 8px 24px rgba(60, 45, 20, 0.12), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
   --shadow-sm: 0 2px 6px rgba(60, 45, 20, 0.14);
   --leader-glow: 0 0 0 1px var(--accent), 0 0 24px rgba(29, 79, 122, 0.25);

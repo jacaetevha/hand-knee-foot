@@ -17,7 +17,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
    Players stepper (uneven teams), then go back to "2 teams of 2". Typing part of an existing
    name and pressing Enter seats that player instead of creating a new one.
 3. **Scoreboard:** both teams at 0, "Score round 1", meld minimum 50.
-4. **Score round 1:** for team 1 add K, 8, Wild, 5 and 7 books; give the 8 two 2s; give the
+4. **Score round 1:** the books to add are a fanned row of playing cards, and hovering one
+   lifts it. For team 1 add K, 8, Wild, 5 and 7 books; give the 8 two 2s; give the
    Wild book 5 twos and 2 jokers. Each book shows its type and value as you go. Tick
    "Went out" for team 1, then for team 2: only team 2 stays ticked. Untick it. Tick
    "Went out" for team 2 with no books: a message says what it is missing and Save is

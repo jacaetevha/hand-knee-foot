@@ -15,6 +15,7 @@ use hkf_core::scoring::{BookLine, RoundEntry, RoundScore};
 use crate::app::Route;
 use crate::components::card_counter::CountedPoints;
 use crate::components::inputs::Stepper;
+use crate::components::playing_card::{PlayingCard, face_name};
 use crate::model::counter::pile_label;
 use crate::model::format;
 use crate::model::round_draft::{RoundDraft, book_issue, issues_for};
@@ -225,27 +226,29 @@ fn TeamColumn(
 
             div { class: "stack",
                 strong { "Books" }
-                div { class: "chips",
+                div { class: "card-picker", role: "group", "aria-label": "Add a book",
                     for rank in Rank::ALL {
                         button {
-                            class: "chip",
-                            title: "Add a book of {rank.label()}",
+                            class: "card-pick",
+                            title: "Add a book of {face_name(BookFace::Rank(rank))}",
+                            "aria-label": "Add a book of {face_name(BookFace::Rank(rank))}",
                             onclick: {
                                 let rules = rules.clone();
                                 move |_| draft.write().add_book(&rules, team, BookFace::Rank(rank))
                             },
-                            "{rank.label()}"
+                            PlayingCard { face: BookFace::Rank(rank) }
                         }
                     }
                     if has_wild_books {
                         button {
-                            class: "chip wild",
+                            class: "card-pick",
                             title: "Add a book of wild cards",
+                            "aria-label": "Add a book of wild cards",
                             onclick: {
                                 let rules = rules.clone();
                                 move |_| draft.write().add_book(&rules, team, BookFace::Wild)
                             },
-                            "Wild"
+                            PlayingCard { face: BookFace::Wild }
                         }
                     }
                 }
@@ -352,10 +355,7 @@ fn BookRow(
     on_change: EventHandler<BookEntry>,
     on_remove: EventHandler<()>,
 ) -> Element {
-    let face = match book.face {
-        BookFace::Rank(rank) => rank.label().to_string(),
-        BookFace::Wild => "★".to_string(),
-    };
+    let face = book.face;
     let (class, label, value) = match &line {
         BookLine::Valid(v) => {
             let class = match kind {
@@ -387,7 +387,9 @@ fn BookRow(
 
     rsx! {
         div { class: "{class}",
-            div { class: "{face_class}", "{face}" }
+            div { class: "{face_class}", title: "A book of {face_name(face)}",
+                PlayingCard { face }
+            }
             div { class: "stack",
                 div { class: "kind", "{label}" }
                 if book.face == BookFace::Wild {
