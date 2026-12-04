@@ -10,6 +10,7 @@ use crate::error::RulesError;
 use crate::ids::{BookTypeId, PresetId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum Pile {
     Hand,
@@ -18,6 +19,7 @@ pub enum Pile {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RoundRule {
     pub meld_minimum: u32,
     /// Optional rounds must come after every required round.
@@ -26,12 +28,14 @@ pub struct RoundRule {
 
 /// Signed points per red 3: `laid_down` is normally positive, `caught` negative.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RedThree {
     pub laid_down: i32,
     pub caught: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum BookKind {
     /// Naturals only.
@@ -56,6 +60,7 @@ impl BookKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BookType {
     pub id: BookTypeId,
     pub label: String,
@@ -69,18 +74,21 @@ pub struct BookType {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SpecialRank {
     pub rank: Rank,
     pub book_type: BookTypeId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RequiredBook {
     pub book_type: BookTypeId,
     pub count: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RuleSet {
     pub id: PresetId,
     pub name: String,

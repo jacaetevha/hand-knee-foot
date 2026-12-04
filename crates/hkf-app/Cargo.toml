@@ -9,5 +9,9 @@ description = "UI-independent app logic shared by the Dioxus and Tauri apps"
 hkf-core = { path = "../hkf-core" }
 chrono = "0.4"
 
+[features]
+# Forwarded so the Tauri app can ask for bindings through hkf-app (spec §13).
+ts = ["hkf-core/ts"]
+
 [dev-dependencies]
 tempfile = "3"

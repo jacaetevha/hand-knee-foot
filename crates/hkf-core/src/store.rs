@@ -46,6 +46,7 @@ struct Probe {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Settings {
     pub active_theme: String,
 }
@@ -62,6 +63,7 @@ impl Default for Settings {
 /// `Revision::absent()` = the file did not exist. Only meaningful within one
 /// running app; never persisted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(transparent)]
 pub struct Revision(Option<String>); // lowercase hex of the content hash (a string, so it survives JS)
 
@@ -82,6 +84,7 @@ impl Revision {
 /// A value together with the revision of the file it was loaded from.
 /// Pass the revision back when saving.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Loaded<T> {
     pub value: T,
     pub revision: Revision,
@@ -89,6 +92,7 @@ pub struct Loaded<T> {
 
 /// Result of scanning a folder of JSON files.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Listing<T> {
     pub items: Vec<T>,
     /// Unreadable files moved to `quarantine/`.

@@ -9,6 +9,7 @@ use crate::{Points, pts};
 
 /// What one team reports at the end of a round.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RoundEntry {
     pub team: TeamId,
     pub books: Vec<BookEntry>,
@@ -39,6 +40,7 @@ impl RoundEntry {
 
 /// One book's line in the breakdown: either a value or an error.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 // `status`, not `kind`, on purpose: avoids a clash if `BookValue` gains a `kind` field.
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum BookLine {
@@ -58,6 +60,7 @@ impl BookLine {
 /// Itemized round score. Invalid books contribute 0 so that live subtotals
 /// still work while the user is typing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RoundScore {
     pub books: Vec<BookLine>,
     pub books_total: Points,

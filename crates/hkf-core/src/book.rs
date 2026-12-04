@@ -9,6 +9,7 @@ use crate::rules::{BookKind, RuleSet};
 use crate::{Points, pts};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", content = "rank", rename_all = "snake_case")]
 pub enum BookFace {
     Rank(Rank),
@@ -17,6 +18,7 @@ pub enum BookFace {
 
 /// One completed book as entered by the players.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BookEntry {
     pub face: BookFace,
     pub twos: u8,
@@ -55,6 +57,7 @@ impl BookEntry {
 
 /// The derived type and value of a valid book.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BookValue {
     pub book_type: BookTypeId,
     pub label: String,
@@ -66,6 +69,7 @@ pub struct BookValue {
 /// Why a book is not valid. `field` says which control to highlight.
 // Tagged `code`, not `kind`: `NoBookOfKind` has a `kind` field.
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub enum BookError {
     #[error("these rules have no wild-card book")]
@@ -85,6 +89,7 @@ pub enum BookError {
 
 /// The part of a book entry a `BookError` is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum BookField {
     /// The rank or Wild chosen for the book.

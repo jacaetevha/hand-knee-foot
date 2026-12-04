@@ -6,6 +6,7 @@ use crate::{Points, pts};
 
 /// The ranks that can form a book. 3s cannot be booked, and 2s are wild.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum Rank {
     Four,
@@ -55,6 +56,7 @@ impl Rank {
 
 /// Point value of each card category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CardValues {
     pub joker: i32,
     pub two: i32,
@@ -91,6 +93,7 @@ impl CardValues {
 /// Card counts entered in the card-counter helper. Red 3s are excluded on
 /// purpose: they have their own fields on a round entry.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CardCounts {
     pub jokers: u32,
     pub twos: u32,

@@ -10,6 +10,7 @@ use crate::ids::PlayerId;
 use crate::scoring::score_entry;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PlayerStats {
     pub player: PlayerId,
     pub games_played: u32,

@@ -75,6 +75,7 @@ impl RulesError {
 /// Which part of a `RuleSet` a `RulesError` points at, so both UIs can put
 /// the message next to the right control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum RulesField {
     Name,
@@ -89,6 +90,7 @@ pub enum RulesField {
 
 /// Which part of a round entry a validation issue points at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Field {
     /// The set of entries itself (missing, duplicate or unknown team).
@@ -103,6 +105,7 @@ pub enum Field {
 
 /// One field-addressable problem with a round entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ValidationIssue {
     pub team: Option<TeamId>,
     pub field: Field,
