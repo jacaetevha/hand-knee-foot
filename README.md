@@ -67,7 +67,9 @@ Their files are in `shared/theme`.
 
 A theme is one CSS file that overrides Midnight felt's design tokens (the variables at the
 top of `shared/theme/base.css`); anything it leaves out keeps the Midnight felt value.
-Upload one from **Themes**. An optional first comment names it:
+Upload one from **Themes**. To start from a complete file, use "Start a theme file…" under
+"Make your own theme": it saves every token with the values of the theme in use. An
+optional first comment names a theme:
 
 ```css
 /* @name Harbor  @author You */

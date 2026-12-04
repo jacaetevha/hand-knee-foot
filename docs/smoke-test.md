@@ -64,7 +64,9 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     Its preview shows coral. "Use" switches the whole app at once and survives a restart.
     Upload a file containing `@import url("https://example.com/x.css");`: it is refused with
     a message. "Reset to Midnight felt" switches back. Delete Harbor while it is in use: the
-    app returns to Midnight felt.
+    app returns to Midnight felt. With Ocean in use, "Start a theme file…" (under "Make your
+    own theme") opens a save dialog; the saved file lists every token with Ocean's blues, and
+    uploading it unchanged adds "My theme", which looks like Ocean.
 18. **Settings:** the theme menu switches themes too. "Open data folder" opens the folder in
     the system's file browser, and it holds `games/`, `presets/`, `themes/` and `roster.json`.
 19. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.

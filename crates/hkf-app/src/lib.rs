@@ -7,5 +7,6 @@ pub mod history;
 pub mod players;
 pub mod rules_form;
 pub mod session;
+pub mod starter;
 pub mod stats;
 pub mod theme;

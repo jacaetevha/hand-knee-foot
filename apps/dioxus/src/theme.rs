@@ -104,6 +104,31 @@ mod tests {
     }
 
     #[test]
+    fn a_starter_theme_lists_every_base_token_and_uploads() {
+        let ocean = hkf_core::theme::builtin("ocean").unwrap();
+        let out = hkf_app::starter::starter_theme(BASE_CSS, ocean.css, ocean.name);
+        let root = &BASE_CSS[BASE_CSS.find(":root").unwrap()..];
+        let root = &root[..root.find("\n}").unwrap()];
+        for line in root.lines().map(str::trim).filter(|l| l.starts_with("--")) {
+            let name = &line[..line.find(':').unwrap() + 1];
+            assert!(
+                out.contains(&format!("  {name} ")),
+                "missing {name}:\n{out}"
+            );
+        }
+        assert!(out.contains("  --accent: #3fa7d6;\n"), "{out}");
+        assert!(
+            out.contains("  --success: #5fc48d;\n"),
+            "base value kept: {out}"
+        );
+        hkf_core::theme::validate_css(&out).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let store = hkf_core::store::Store::open(dir.path()).unwrap();
+        let meta = store.import_theme("my-theme.css", &out).unwrap();
+        assert_eq!(meta.name, "My theme");
+    }
+
+    #[test]
     fn fonts_are_inline_woff2() {
         assert_eq!(FONT_FACES.matches("data:font/woff2;base64,").count(), 2);
         hkf_core::theme::validate_css(&FONT_FACES).unwrap();

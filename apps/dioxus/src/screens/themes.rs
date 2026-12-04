@@ -5,7 +5,9 @@ use hkf_core::error::{StoreError, ThemeError};
 use hkf_core::theme::{BUILTIN_THEME_SLUG, ThemeMeta};
 
 use crate::state::{AppState, use_app};
-use crate::theme::PREVIEW_DOC;
+use hkf_app::starter::starter_theme;
+
+use crate::theme::{BASE_CSS, PREVIEW_DOC};
 
 #[derive(Debug, Clone, PartialEq)]
 struct ThemeCard {
@@ -79,6 +81,38 @@ pub fn Themes() -> Element {
         confirming.set(None);
     };
 
+    // The save dialog is open: a second click would open another.
+    let mut saving_starter = use_signal(|| false);
+    let start_theme_file = move |_| async move {
+        if *saving_starter.peek() {
+            return;
+        }
+        saving_starter.set(true);
+        let slug = app.active_theme.peek().clone();
+        let name = themes
+            .peek()
+            .iter()
+            .find(|t| t.meta.slug == slug)
+            .map_or(slug, |t| t.meta.name.clone());
+        let css = starter_theme(BASE_CSS, &app.theme_css.peek(), &name);
+        let target = rfd::AsyncFileDialog::new()
+            .set_title("Save a starter theme")
+            .set_file_name("my-theme.css")
+            .add_filter("CSS", &["css"])
+            .save_file()
+            .await;
+        if let Some(target) = target {
+            let file = target.file_name();
+            match std::fs::write(target.path(), css) {
+                Ok(()) => app.info(format!(
+                    "Saved {file}. Edit it in any text editor, then add it with “Upload a theme…”."
+                )),
+                Err(e) => app.error(format!("Couldn't save {file}: {e}")),
+            }
+        }
+        saving_starter.set(false);
+    };
+
     let active = app.active_theme.read().clone();
 
     rsx! {
@@ -131,6 +165,17 @@ pub fn Themes() -> Element {
                     "Anything it leaves out keeps its Midnight felt value. Themes can't load anything "
                     "from the internet: use data: URLs for images and fonts."
                 }
+                div { class: "row",
+                    button {
+                        disabled: saving_starter(),
+                        onclick: start_theme_file,
+                        "Start a theme file…"
+                    }
+                    span { class: "faint",
+                        "Saves every token with the values of the theme in use, ready to edit."
+                    }
+                }
+                p { class: "muted", "Or start small: a few tokens are enough." }
                 pre { class: "code",
                     "/* @name Harbor  @author You */\n:root {{\n  --bg: #1b1d2a;\n  --bg-elevated: #262a3b;\n  --accent: #e07a5f;\n  --accent-contrast: #1a0d08;\n}}"
                 }
@@ -250,5 +295,6 @@ mod tests {
         assert_eq!(html.matches("In use").count(), 1, "{html}");
         assert!(html.contains(r#"type="file""#), "{html}");
         assert!(html.contains("Reset to Midnight felt"), "{html}");
+        assert!(html.contains("Start a theme file…"), "{html}");
     }
 }
