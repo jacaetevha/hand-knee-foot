@@ -1,15 +1,8 @@
 //! The card-counter helper (spec §4.5): +/− per card category, one column per pile.
 
 use hkf_core::cards::{CardCounts, CardValues, count_points};
-use hkf_core::rules::Pile;
 
-pub fn pile_label(pile: Pile) -> &'static str {
-    match pile {
-        Pile::Hand => "Hand",
-        Pile::Knee => "Knee",
-        Pile::Foot => "Foot",
-    }
-}
+pub use hkf_app::rules_form::pile_label;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardCategory {

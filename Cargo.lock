@@ -2156,7 +2156,9 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "hkf-core",
+ "serde",
  "tempfile",
+ "ts-rs",
 ]
 
 [[package]]

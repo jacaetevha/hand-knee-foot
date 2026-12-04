@@ -7,10 +7,12 @@ use hkf_core::game::Game;
 use hkf_core::ids::PlayerId;
 use hkf_core::roster::Roster;
 use hkf_core::stats::compute_stats;
+use serde::Serialize;
 
 use crate::format;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StatsRow {
     pub player: PlayerId,
     pub name: String,

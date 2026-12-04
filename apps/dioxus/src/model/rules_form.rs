@@ -1,5 +1,6 @@
-//! The Rules screens (spec §8.8): a one-line summary per rule set, and the
-//! edits the rule editor makes. Validation itself is the core's
+//! The Rules screens (spec §8.8): the edits the rule editor makes. The
+//! one-line summary and the kind and pile labels live in `hkf-app`
+//! (`hkf_app::rules_form`). Validation itself is the core's
 //! (`RuleSet::validate_all`); this only says where each message goes.
 
 use hkf_core::error::{RulesError, RulesField};
@@ -7,7 +8,7 @@ use hkf_core::ids::BookTypeId;
 use hkf_core::rules::{BookKind, BookType, Pile, RequiredBook, RoundRule, RuleSet, SpecialRank};
 use uuid::Uuid;
 
-use crate::model::counter::pile_label;
+pub use hkf_app::rules_form::{kind_label, summary};
 
 pub const PILES: [Pile; 3] = [Pile::Hand, Pile::Knee, Pile::Foot];
 pub const KINDS: [BookKind; 4] = [
@@ -16,38 +17,6 @@ pub const KINDS: [BookKind; 4] = [
     BookKind::Wild,
     BookKind::Special,
 ];
-
-pub fn kind_label(kind: BookKind) -> &'static str {
-    match kind {
-        BookKind::Clean => "Clean",
-        BookKind::Dirty => "Dirty",
-        BookKind::Wild => "Wild card",
-        BookKind::Special => "Special rank",
-    }
-}
-
-/// e.g. "4 rounds + 1 optional · Hand, Knee, Foot · making book".
-pub fn summary(rules: &RuleSet) -> String {
-    let required = rules.required_round_count();
-    let optional = rules.rounds.len() - required;
-    let mut parts = vec![if optional == 0 {
-        format!("{required} rounds")
-    } else {
-        format!("{required} rounds + {optional} optional")
-    }];
-    parts.push(
-        rules
-            .piles
-            .iter()
-            .map(|p| pile_label(*p))
-            .collect::<Vec<_>>()
-            .join(", "),
-    );
-    if !rules.required_books.is_empty() {
-        parts.push("making book".to_string());
-    }
-    parts.join(" · ")
-}
 
 /// The messages that belong next to `field`.
 pub fn messages(errors: &[RulesError], field: RulesField) -> Vec<String> {
@@ -154,15 +123,6 @@ mod tests {
     use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
 
     use super::*;
-
-    #[test]
-    fn summaries() {
-        assert_eq!(summary(&hand_and_foot()), "4 rounds · Hand, Foot");
-        assert_eq!(
-            summary(&hand_knee_and_foot()),
-            "4 rounds + 1 optional · Hand, Knee, Foot · making book"
-        );
-    }
 
     #[test]
     fn messages_go_to_their_field() {
