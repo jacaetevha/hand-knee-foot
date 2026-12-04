@@ -119,3 +119,32 @@ test("other errors become toasts", async () => {
   expect(handle.pending).toBeNull();
   expect(toasts.list.map((t) => [t.message, t.error])).toEqual([["round 3 has not been played", true]]);
 });
+
+test("a second apply while one is saving is refused, not sent", async () => {
+  let release!: () => void;
+  const changeGame = vi.fn(
+    () => new Promise((resolve) => (release = () => resolve({ value: saved, revision: "r2" }))),
+  );
+  const handle = await loaded({ change_game: changeGame });
+  const first = handle.apply({ kind: "finish" });
+  expect(await handle.apply({ kind: "finish" })).toBe(false);
+  release();
+  expect(await first).toBe(true);
+  expect(changeGame).toHaveBeenCalledTimes(1);
+  expect(handle.busy).toBe(false);
+  expect(handle.pending).toBeNull();
+});
+
+test("a view failure after a save keeps the new revision", async () => {
+  const handle = await loaded({
+    change_game: () => ({ value: saved, revision: "r2" }),
+    game_view: (args: { game: Game }) => {
+      if (args.game.rounds.length) throw commandError("store", "view failed");
+      return view;
+    },
+  });
+  expect(await handle.apply(change)).toBe(true);
+  expect(handle.revision).toBe("r2");
+  expect(handle.game).toEqual(saved);
+  expect(toasts.list.map((t) => t.message)).toEqual(["view failed"]);
+});

@@ -23,17 +23,21 @@ export class GameHandle {
   error = $state<string | null>(null);
   /** A save waiting on the dialog. */
   pending = $state<Pending | null>(null);
+  /** A save is on its way. A second one would send the old revision and
+   *  hit a conflict with our own first save, so it is refused. */
+  busy = $state(false);
 
   constructor(id: GameId) {
     this.id = id;
   }
 
-  /** Fetch the view, then set game, revision and view together. */
+  /** Take a saved or loaded game, then its view. The game and revision are
+   *  kept even if the view fails, so the next save doesn't conflict with
+   *  this one. */
   async #take(loaded: Loaded<Game>): Promise<void> {
-    const view = await api.gameView(loaded.value);
     this.game = loaded.value;
     this.revision = loaded.revision;
-    this.view = view;
+    this.view = await api.gameView(loaded.value);
   }
 
   async load(): Promise<void> {
@@ -47,12 +51,13 @@ export class GameHandle {
 
   /** true if saved; otherwise a toast or `pending` explains why. */
   async apply(change: GameChange): Promise<boolean> {
-    if (this.game === null) return false;
+    if (this.game === null || this.busy) return false;
+    this.busy = true;
+    let loaded: Loaded<Game>;
     try {
-      const loaded = await api.changeGame($state.snapshot(this.game), this.revision, $state.snapshot(change));
-      await this.#take(loaded);
-      return true;
+      loaded = await api.changeGame($state.snapshot(this.game), this.revision, $state.snapshot(change));
     } catch (e) {
+      this.busy = false;
       if (isCommandError(e) && (e.kind === "conflict" || e.kind === "deleted")) {
         const details = e.details;
         if (details !== null && "pending" in details) {
@@ -63,6 +68,15 @@ export class GameHandle {
       error(errorMessage(e));
       return false;
     }
+    try {
+      await this.#take(loaded);
+    } catch (e) {
+      // Saved; only the view failed. The game and revision are current.
+      error(errorMessage(e));
+    } finally {
+      this.busy = false;
+    }
+    return true;
   }
 
   /** "Reload theirs" (changed) or "Discard" (deleted: navigates Home). */

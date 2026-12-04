@@ -1,4 +1,5 @@
-//! The `#[tauri::command]`s: each one a call into `api`.
+//! The `#[tauri::command]`s: each one a call into `api`. They are `async`, so
+//! file I/O (fsync, Windows lock retries) runs off the UI thread.
 
 use hkf_core::cards::{CardCounts, CardValues};
 use hkf_core::game::Game;
@@ -15,22 +16,22 @@ use crate::error::CommandError;
 use crate::state::AppState;
 use crate::view::{GameView, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup};
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn startup(state: State<'_, AppState>) -> Result<Startup, CommandError> {
     api::startup(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn home(state: State<'_, AppState>) -> Result<Home, CommandError> {
     api::home(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_presets(state: State<'_, AppState>) -> Result<Presets, CommandError> {
     api::list_presets(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_game(
     state: State<'_, AppState>,
     rules: RuleSet,
@@ -39,17 +40,17 @@ pub fn start_game(
     api::start_game(&state, rules, teams)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_game(state: State<'_, AppState>, id: GameId) -> Result<Loaded<Game>, CommandError> {
     api::load_game(&state, id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn game_view(state: State<'_, AppState>, game: Game) -> Result<GameView, CommandError> {
     api::game_view(&state, game)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn change_game(
     state: State<'_, AppState>,
     game: Game,
@@ -59,7 +60,7 @@ pub fn change_game(
     api::change_game(&state, game, revision, change)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn overwrite_game(
     state: State<'_, AppState>,
     game: Game,
@@ -67,7 +68,7 @@ pub fn overwrite_game(
     api::overwrite_game(&state, game)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preview_round(
     rules: RuleSet,
     teams: Vec<TeamId>,
@@ -76,17 +77,17 @@ pub fn preview_round(
     api::preview_round(rules, teams, entries)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn count_points(values: CardValues, piles: Vec<CardCounts>) -> Result<u32, CommandError> {
     api::count_points(values, piles)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn roster(state: State<'_, AppState>) -> Result<Roster, CommandError> {
     api::roster(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn find_or_add_player(
     state: State<'_, AppState>,
     name: String,
