@@ -5,8 +5,8 @@ use hkf_core::game::Game;
 use hkf_core::ids::GameId;
 use hkf_core::roster::Roster;
 
-use crate::model::format;
-use crate::model::session::{round_progress, team_label};
+use crate::format;
+use crate::session::{round_progress, team_label};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryRow {

@@ -8,7 +8,7 @@ use hkf_core::ids::PlayerId;
 use hkf_core::roster::Roster;
 use hkf_core::stats::compute_stats;
 
-use crate::model::format;
+use crate::format;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatsRow {

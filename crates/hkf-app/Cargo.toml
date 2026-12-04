@@ -1,0 +1,13 @@
+[package]
+name = "hkf-app"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "UI-independent app logic shared by the Dioxus and Tauri apps"
+
+[dependencies]
+hkf-core = { path = "../hkf-core" }
+chrono = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

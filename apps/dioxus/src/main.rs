@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use hkf_core::store::Store;
-use hkf_core::theme::BUILTIN_THEME_SLUG;
 use hkf_dioxus::app::App;
 use hkf_dioxus::theme::CSP;
 
@@ -47,11 +46,7 @@ fn main() {
 
 /// `--reset-theme`: back to Midnight felt, for a theme that made the app unusable.
 fn reset_theme(store: &Store) {
-    let result = store.load_settings().and_then(|(mut settings, _)| {
-        settings.active_theme = BUILTIN_THEME_SLUG.to_string();
-        store.save_settings(&settings)
-    });
-    if let Err(e) = result {
+    if let Err(e) = hkf_app::theme::reset_theme(store) {
         eprintln!("hand-knee-foot: couldn't reset the theme: {e}");
     }
 }

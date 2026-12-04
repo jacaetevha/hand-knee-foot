@@ -7,9 +7,7 @@ use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use hkf_core::error::{StoreError, ThemeError};
-use hkf_core::store::Store;
-use hkf_core::theme::BUILTIN_THEME_SLUG;
+pub use hkf_app::theme::{active_theme_css, apply_theme};
 
 pub const BASE_CSS: &str = include_str!("../../../shared/theme/base.css");
 
@@ -61,36 +59,6 @@ pub static PREVIEW_DOC: LazyLock<String> = LazyLock::new(|| {
         fonts = FONT_FACES.as_str(),
     )
 });
-
-/// Switch to `slug` and remember it (spec §7): its CSS, for the active
-/// `<style>`. Nothing is saved if the theme can't be read.
-pub fn apply_theme(store: &Store, slug: &str) -> Result<String, StoreError> {
-    let css = store.theme_css(slug)?;
-    let (mut settings, _) = store.load_settings()?;
-    settings.active_theme = slug.to_string();
-    store.save_settings(&settings)?;
-    Ok(css)
-}
-
-/// The active theme's CSS, layered over the base. Midnight felt (the base
-/// itself) has none. A theme that is missing or unreadable falls back to
-/// Midnight felt; the second value says so, for a toast.
-pub fn active_theme_css(store: &Store, slug: &str) -> (String, Option<String>) {
-    if slug == BUILTIN_THEME_SLUG || slug.is_empty() {
-        return (String::new(), None);
-    }
-    match store.theme_css(slug) {
-        Ok(css) => (css, None),
-        Err(StoreError::Theme(ThemeError::NotFound(_)) | StoreError::NotFound(_)) => (
-            String::new(),
-            Some(format!("Theme “{slug}” is gone, so Midnight felt is back.")),
-        ),
-        Err(e) => (
-            String::new(),
-            Some(format!("Couldn't load theme “{slug}”: {e}")),
-        ),
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -147,43 +115,5 @@ mod tests {
         assert!(PREVIEW_DOC.contains("textContent = frameElement.getAttribute(\"data-css\")"));
         assert!(PREVIEW_DOC.contains("Jason &amp; Kim"));
         assert!(PREVIEW_DOC.contains("--accent: #d4af37"));
-    }
-
-    #[test]
-    fn applying_a_theme_remembers_it_and_a_missing_one_changes_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(dir.path()).unwrap();
-        let ocean = store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
-            .unwrap();
-        assert!(
-            apply_theme(&store, &ocean.slug)
-                .unwrap()
-                .contains("#3fa7d6")
-        );
-        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
-        assert!(apply_theme(&store, "gone").is_err());
-        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
-        assert_eq!(apply_theme(&store, BUILTIN_THEME_SLUG).unwrap(), "");
-    }
-
-    #[test]
-    fn missing_theme_falls_back_with_a_message() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(dir.path()).unwrap();
-        assert_eq!(
-            active_theme_css(&store, BUILTIN_THEME_SLUG),
-            (String::new(), None)
-        );
-        let (css, message) = active_theme_css(&store, "ocean");
-        assert!(css.is_empty());
-        assert!(message.unwrap().contains("Midnight felt"));
-
-        store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
-            .unwrap();
-        let (css, message) = active_theme_css(&store, "ocean");
-        assert!(css.contains("#3fa7d6"));
-        assert!(message.is_none());
     }
 }
