@@ -23,7 +23,7 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
    "Went out" for team 1, then for team 2: only team 2 stays ticked. Untick it. Tick
    "Went out" for team 2 with no books: a message says what it is missing and Save is
    disabled. Untick it and tick it for team 1 again. With 5 decks there are 20 Kings: give
-   team 2 three clean King books (21 Kings with team 1's): each King book says "too many
+   team 2 two clean King books (21 Kings with team 1's): each King book says "too many
    Kings" and Save is disabled. Remove one of them.
 5. Open **Count** next to "Cards left in hand" for team 2: one column per pile (Hand, Knee,
    Foot). Add 2 aces and a joker: the panel shows "Counted 90" and the field is unchanged
