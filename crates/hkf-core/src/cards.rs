@@ -51,7 +51,28 @@ impl Rank {
             Rank::Ace => "A",
         }
     }
+
+    /// "Kings", "10s": the rank in the plural.
+    pub fn plural(self) -> String {
+        match self {
+            Rank::Jack => "Jacks".to_string(),
+            Rank::Queen => "Queens".to_string(),
+            Rank::King => "Kings".to_string(),
+            Rank::Ace => "Aces".to_string(),
+            _ => format!("{}s", self.label()),
+        }
+    }
 }
+
+/// Both games are played with one more deck than there are players.
+pub fn decks_for_players(players: usize) -> u32 {
+    u32::try_from(players).unwrap_or(u32::MAX).saturating_add(1)
+}
+
+/// Cards of one rank in a deck (also the 2s).
+pub const PER_RANK_PER_DECK: u32 = 4;
+/// Jokers in a deck.
+pub const JOKERS_PER_DECK: u32 = 2;
 
 /// Point value of each card category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

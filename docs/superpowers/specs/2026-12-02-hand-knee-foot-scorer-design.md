@@ -210,7 +210,7 @@ lines) so the UI can show live subtotals. Scores may be negative.
 
 ### 4.4 Validation (core, field-level)
 
-`validate_round(&rules, &team_ids, &[RoundEntry]) -> Vec<ValidationIssue>` where each issue names the team,
+`validate_round(&rules, &team_ids, &[RoundEntry], decks) -> Vec<ValidationIssue>` where each issue names the team,
 the field (or the book index), and a human-readable message. Rules:
 
 - There is exactly one entry per team in the game: no duplicates, no unknown `TeamId`s.
@@ -218,6 +218,14 @@ the field (or the book index), and a human-readable message. Rules:
 - Dirty book wilds ≤ `max_wilds_in_dirty`; Special books respect `allow_wilds`.
 - A `Wild` face is only allowed if the RuleSet has a Wild book type.
 - At most one team per round has `went_out`; at most one has `went_down_first`.
+- **Cards in play (added 2026-12-04):** both games use one more deck than there are players
+  (`Game::decks()`; `cards::decks_for_players`), and a deck holds four of each rank, four 2s and
+  two Jokers. Across every team's books in the round, the naturals of a rank (each rank book is
+  `book_size` cards: its 2s and Jokers, the rest naturals), the 2s and the Jokers can't exceed
+  what the decks hold. Every book involved gets the issue, e.g. "too many Kings: this round's
+  books need 21, but 5 decks have only 20". Books are counted at `book_size`, so this catches
+  impossible rounds rather than counting every card exactly. Scoreboard and Score Round show
+  the deck count.
 - `went_out` is only valid if the team's books satisfy `required_books`
   (counts by derived book type). The toggle stays usable (a team may tick it before entering
   its last book); while the requirement isn't met the UI shows what's missing, e.g.

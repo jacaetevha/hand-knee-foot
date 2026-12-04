@@ -135,7 +135,7 @@ proptest! {
         for e in &entries {
             let _ = score_entry(&rules, e);
         }
-        let _ = validate_round(&rules, &[A, B], &entries);
+        let _ = validate_round(&rules, &[A, B], &entries, 3);
     }
 
     #[test]
@@ -202,7 +202,7 @@ proptest! {
     fn a_round_without_issues_can_always_be_recorded(rules in rules(), a in entry(), b in entry()) {
         let mut game = game(rules);
         let entries = vec![RoundEntry { team: A, ..a }, RoundEntry { team: B, ..b }];
-        let issues = validate_round(&game.rules, &game.team_ids(), &entries);
+        let issues = validate_round(&game.rules, &game.team_ids(), &entries, game.decks());
         prop_assert_eq!(issues.is_empty(), game.record_round(entries, Utc::now()).is_ok());
     }
 }

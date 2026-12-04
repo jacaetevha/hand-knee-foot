@@ -16,13 +16,15 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
    Start game is disabled until every seat is filled. Also try "＋ Add a team" and a team's
    Players stepper (uneven teams), then go back to "2 teams of 2". Typing part of an existing
    name and pressing Enter seats that player instead of creating a new one.
-3. **Scoreboard:** both teams at 0, "Score round 1", meld minimum 50.
+3. **Scoreboard:** both teams at 0, "Score round 1", 5 decks, meld minimum 50.
 4. **Score round 1:** the books to add are a fanned row of playing cards, and hovering one
    lifts it. For team 1 add K, 8, Wild, 5 and 7 books; give the 8 two 2s; give the
    Wild book 5 twos and 2 jokers. Each book shows its type and value as you go. Tick
    "Went out" for team 1, then for team 2: only team 2 stays ticked. Untick it. Tick
    "Went out" for team 2 with no books: a message says what it is missing and Save is
-   disabled. Untick it and tick it for team 1 again.
+   disabled. Untick it and tick it for team 1 again. With 5 decks there are 20 Kings: give
+   team 2 three clean King books (21 Kings with team 1's): each King book says "too many
+   Kings" and Save is disabled. Remove one of them.
 5. Open **Count** next to "Cards left in hand" for team 2: one column per pile (Hand, Knee,
    Foot). Add 2 aces and a joker: the panel shows "Counted 90" and the field is unchanged
    until you press "Use 90". A Wild book has one Jokers stepper; the rest are 2s.

@@ -25,13 +25,7 @@ fn suit(rank: Rank) -> (&'static str, bool) {
 pub fn face_name(face: BookFace) -> String {
     match face {
         BookFace::Wild => "wild cards".to_string(),
-        BookFace::Rank(rank) => match rank {
-            Rank::Jack => "Jacks".to_string(),
-            Rank::Queen => "Queens".to_string(),
-            Rank::King => "Kings".to_string(),
-            Rank::Ace => "Aces".to_string(),
-            _ => format!("{}s", rank.label()),
-        },
+        BookFace::Rank(rank) => rank.plural(),
     }
 }
 

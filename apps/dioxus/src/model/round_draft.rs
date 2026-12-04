@@ -92,8 +92,9 @@ impl RoundDraft {
         self.entries.iter().map(|e| score_entry(rules, e)).collect()
     }
 
-    pub fn issues(&self, rules: &RuleSet, teams: &[TeamId]) -> Vec<ValidationIssue> {
-        validate_round(rules, teams, &self.entries)
+    /// `decks`: the game's deck count (`Game::decks`).
+    pub fn issues(&self, rules: &RuleSet, teams: &[TeamId], decks: u32) -> Vec<ValidationIssue> {
+        validate_round(rules, teams, &self.entries, decks)
     }
 }
 
@@ -177,10 +178,10 @@ mod tests {
         draft.add_book(&rules, t[0], BookFace::Rank(Rank::Eight));
         draft.edit(t[0], |e| e.held_points = 30);
         assert_eq!(draft.scores(&rules)[0].total, 540);
-        assert!(draft.issues(&rules, &t).is_empty());
+        assert!(draft.issues(&rules, &t, 5).is_empty());
 
         draft.add_book(&rules, t[1], BookFace::Wild); // no wild books in Hand & Foot
-        let issues = draft.issues(&rules, &t);
+        let issues = draft.issues(&rules, &t, 5);
         assert_eq!(issues_for(&issues, t[1]).len(), 1);
         assert!(issues_for(&issues, t[0]).is_empty());
         assert!(book_issue(&issues_for(&issues, t[1]), 0).is_some());

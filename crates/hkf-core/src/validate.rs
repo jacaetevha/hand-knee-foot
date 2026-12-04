@@ -1,8 +1,9 @@
 //! Field-level validation of a round (spec §4.4).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::book::evaluate_book;
+use crate::book::{BookEntry, BookFace, evaluate_book};
+use crate::cards::{JOKERS_PER_DECK, PER_RANK_PER_DECK, Rank};
 use crate::error::{Field, ValidationIssue};
 use crate::ids::{BookTypeId, TeamId};
 use crate::rules::RuleSet;
@@ -48,11 +49,72 @@ pub fn missing_required_books(rules: &RuleSet, entry: &RoundEntry) -> Vec<String
         .collect()
 }
 
-/// Every problem with a round. An empty result means the round can be saved.
+/// Books that use more cards of a rank, more 2s or more Jokers than `decks`
+/// hold, counted across every team's books. A book is `book_size` cards:
+/// its 2s and Jokers, and naturals for the rest. Each book involved gets the
+/// issue, so every team sees it.
+fn card_supply_issues(rules: &RuleSet, entries: &[RoundEntry], decks: u32) -> Vec<ValidationIssue> {
+    let size = u32::from(rules.book_size);
+    let naturals = |book: &BookEntry| match book.face {
+        BookFace::Rank(_) => size.saturating_sub(book.wilds()),
+        BookFace::Wild => 0,
+    };
+    let mut by_rank: BTreeMap<Rank, u32> = BTreeMap::new();
+    let (mut twos, mut jokers) = (0u32, 0u32);
+    for book in entries.iter().flat_map(|e| &e.books) {
+        if let BookFace::Rank(rank) = book.face {
+            let n = by_rank.entry(rank).or_default();
+            *n = n.saturating_add(naturals(book));
+        }
+        twos = twos.saturating_add(u32::from(book.twos));
+        jokers = jokers.saturating_add(u32::from(book.jokers));
+    }
+
+    let mut issues = Vec::new();
+    let mut flag = |uses: &dyn Fn(&BookEntry) -> bool, message: String| {
+        for entry in entries {
+            for (index, book) in entry.books.iter().enumerate() {
+                if uses(book) {
+                    issues.push(issue(
+                        Some(entry.team),
+                        Field::Book { index },
+                        message.clone(),
+                    ));
+                }
+            }
+        }
+    };
+    let rank_cap = PER_RANK_PER_DECK.saturating_mul(decks);
+    let joker_cap = JOKERS_PER_DECK.saturating_mul(decks);
+    let over = |what: &str, used: u32, cap: u32| {
+        format!(
+            "too many {what}: this round's books need {used}, but {decks} decks have only {cap}"
+        )
+    };
+    for (rank, used) in by_rank {
+        if used > rank_cap {
+            flag(
+                &|b| b.face == BookFace::Rank(rank) && naturals(b) > 0,
+                over(&rank.plural(), used, rank_cap),
+            );
+        }
+    }
+    if twos > rank_cap {
+        flag(&|b| b.twos > 0, over("2s", twos, rank_cap));
+    }
+    if jokers > joker_cap {
+        flag(&|b| b.jokers > 0, over("Jokers", jokers, joker_cap));
+    }
+    issues
+}
+
+/// Every problem with a round, played with `decks` decks (see
+/// `cards::decks_for_players`). An empty result means the round can be saved.
 pub fn validate_round(
     rules: &RuleSet,
     teams: &[TeamId],
     entries: &[RoundEntry],
+    decks: u32,
 ) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
 
@@ -99,6 +161,8 @@ pub fn validate_round(
             }
         }
     }
+
+    issues.extend(card_supply_issues(rules, entries, decks));
 
     if entries.iter().filter(|e| e.went_out).count() > 1 {
         for entry in entries.iter().filter(|e| e.went_out) {
@@ -152,7 +216,7 @@ mod tests {
             },
             RoundEntry::empty(b),
         ];
-        assert!(validate_round(&hand_and_foot(), &[a, b], &entries).is_empty());
+        assert!(validate_round(&hand_and_foot(), &[a, b], &entries, 5).is_empty());
     }
 
     #[test]
@@ -167,6 +231,7 @@ mod tests {
                 RoundEntry::empty(a),
                 RoundEntry::empty(stranger),
             ],
+            5,
         );
         let entry_issues: Vec<_> = issues
             .iter()
@@ -184,7 +249,7 @@ mod tests {
             went_down_first: true,
             ..RoundEntry::empty(t)
         };
-        let issues = validate_round(&hand_and_foot(), &[a, b], &[entry(a), entry(b)]);
+        let issues = validate_round(&hand_and_foot(), &[a, b], &[entry(a), entry(b)], 5);
         assert_eq!(
             issues.iter().filter(|i| i.field == Field::WentOut).count(),
             2
@@ -208,7 +273,7 @@ mod tests {
             ],
             ..RoundEntry::empty(a)
         };
-        let issues = validate_round(&hand_and_foot(), &[a, b], &[bad, RoundEntry::empty(b)]);
+        let issues = validate_round(&hand_and_foot(), &[a, b], &[bad, RoundEntry::empty(b)], 5);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].field, Field::Book { index: 1 });
         assert_eq!(issues[0].team, Some(a));
@@ -229,7 +294,7 @@ mod tests {
             missing_required_books(&hkf, &entry),
             vec!["7s book".to_string()]
         );
-        let issues = validate_round(&hkf, &[a, b], &[entry, RoundEntry::empty(b)]);
+        let issues = validate_round(&hkf, &[a, b], &[entry, RoundEntry::empty(b)], 5);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].field, Field::WentOut);
         assert!(
@@ -249,7 +314,7 @@ mod tests {
             ..RoundEntry::empty(a)
         };
         assert!(missing_required_books(&hkf, &entry).is_empty());
-        assert!(validate_round(&hkf, &[a, b], &[entry, RoundEntry::empty(b)]).is_empty());
+        assert!(validate_round(&hkf, &[a, b], &[entry, RoundEntry::empty(b)], 5).is_empty());
     }
 
     #[test]
@@ -266,6 +331,77 @@ mod tests {
         assert_eq!(
             missing_required_books(&rules, &entry),
             vec!["2 more Clean books".to_string()]
+        );
+    }
+
+    #[test]
+    fn books_cannot_use_more_cards_than_the_decks_hold() {
+        let (a, b) = teams();
+        let rules = hand_and_foot();
+        // 2 decks: 8 Kings, 8 2s, 4 Jokers. Books are 7 cards.
+        let kings = |twos| BookEntry::dirty(Rank::King, twos, 0);
+        let ok = [
+            RoundEntry {
+                books: vec![kings(3)],
+                ..RoundEntry::empty(a)
+            },
+            RoundEntry {
+                books: vec![kings(3)],
+                ..RoundEntry::empty(b)
+            },
+        ];
+        assert!(validate_round(&rules, &[a, b], &ok, 2).is_empty());
+
+        let too_many_kings = [
+            RoundEntry {
+                books: vec![kings(2)],
+                ..RoundEntry::empty(a)
+            },
+            RoundEntry {
+                books: vec![BookEntry::clean(Rank::Five), kings(3)],
+                ..RoundEntry::empty(b)
+            },
+        ];
+        let issues = validate_round(&rules, &[a, b], &too_many_kings, 2);
+        let fields: Vec<_> = issues.iter().map(|i| (i.team, i.field.clone())).collect();
+        assert_eq!(
+            fields,
+            [
+                (Some(a), Field::Book { index: 0 }),
+                (Some(b), Field::Book { index: 1 })
+            ]
+        );
+        assert_eq!(
+            issues[0].message,
+            "too many Kings: this round's books need 9, but 2 decks have only 8"
+        );
+        // The same books are fine with a third deck.
+        assert!(validate_round(&rules, &[a, b], &too_many_kings, 3).is_empty());
+
+        let wild = [
+            RoundEntry {
+                books: vec![BookEntry::wild(7, 0)],
+                ..RoundEntry::empty(a)
+            },
+            RoundEntry {
+                books: vec![BookEntry::wild(2, 5)],
+                ..RoundEntry::empty(b)
+            },
+        ];
+        // Hand & Foot has no wild-card book, so those books have their
+        // own issue too; only the card counts matter here.
+        let messages: Vec<_> = validate_round(&rules, &[a, b], &wild, 2)
+            .into_iter()
+            .map(|i| i.message)
+            .filter(|m| m.starts_with("too many"))
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "too many 2s: this round's books need 9, but 2 decks have only 8",
+                "too many 2s: this round's books need 9, but 2 decks have only 8",
+                "too many Jokers: this round's books need 5, but 2 decks have only 4",
+            ]
         );
     }
 }

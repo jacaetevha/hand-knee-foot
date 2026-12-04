@@ -111,6 +111,11 @@ impl Game {
         self.teams.iter().map(|t| t.id).collect()
     }
 
+    /// Decks in play: one more than the number of players.
+    pub fn decks(&self) -> u32 {
+        crate::cards::decks_for_players(self.teams.iter().map(|t| t.players.len()).sum())
+    }
+
     pub fn is_finished(&self) -> bool {
         self.finished_at.is_some()
     }
@@ -136,7 +141,7 @@ impl Game {
     }
 
     fn check(&self, entries: &[RoundEntry]) -> Result<(), ValidationError> {
-        let issues = validate_round(&self.rules, &self.team_ids(), entries);
+        let issues = validate_round(&self.rules, &self.team_ids(), entries, self.decks());
         if issues.is_empty() {
             Ok(())
         } else {

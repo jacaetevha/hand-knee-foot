@@ -90,6 +90,7 @@ fn MetaStrip(game: Game) -> Element {
     rsx! {
         div { class: "meta-strip",
             strong { "{progress}" }
+            span { strong { "{game.decks()}" } " decks" }
             if let Some(rule) = game.current_round_rule() {
                 span { "Meld minimum " strong { "{format::points(rule.meld_minimum.into())}" } }
             }
@@ -214,6 +215,7 @@ mod tests {
         let html = render_route(&store, &format!("/game/{}", game.id));
         assert!(html.contains("Score round 2"), "{html}");
         assert!(html.contains("Meld minimum"), "{html}");
+        assert!(html.contains("decks"), "{html}");
         assert!(html.contains("standing leader"), "{html}");
         assert!(html.contains("570") && html.contains("530"), "{html}"); // 500 + 70, minus 40 held
         assert!(html.contains("Finish game"), "{html}");

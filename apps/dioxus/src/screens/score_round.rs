@@ -70,7 +70,8 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
     let rules = game.rules.clone();
     let round_rule = rules.rounds.get(index).copied();
     let scores = draft.read().scores(&rules);
-    let issues = draft.read().issues(&rules, &teams);
+    let decks = game.decks();
+    let issues = draft.read().issues(&rules, &teams, decks);
     let general: Vec<ValidationIssue> = issues
         .iter()
         .filter(|i| i.team.is_none())
@@ -134,6 +135,7 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
                     h1 { if editing { "Edit round {index + 1}" } else { "Score round {index + 1}" } }
                     div { class: "meta-strip",
                         span { "{rules.name}" }
+                        span { strong { "{decks}" } " decks" }
                         if let Some(rule) = round_rule {
                             span { "Meld minimum " strong { "{format::points(rule.meld_minimum.into())}" } }
                             if rule.optional { span { class: "tag", "Optional round" } }
