@@ -68,19 +68,24 @@ impl CommandError {
         Self::new(ErrorKind::Roster, message, None)
     }
 
-    fn rules(e: &RulesError) -> Self {
-        let message = e.to_string();
-        let problem = RulesProblem {
-            field: e.field(),
-            message: message.clone(),
-        };
+    /// Kind `rules`; the message is the first problem's; `details.rules` lists every one, in form order.
+    pub fn invalid_rules(errors: &[RulesError]) -> Self {
+        let rules: Vec<RulesProblem> = errors.iter().map(RulesProblem::from).collect();
+        let message = rules.first().map(|p| p.message.clone()).unwrap_or_default();
         Self::new(
             ErrorKind::Rules,
             message,
-            Some(ErrorDetails::Rules {
-                rules: vec![problem],
-            }),
+            Some(ErrorDetails::Rules { rules }),
         )
+    }
+}
+
+impl From<&RulesError> for RulesProblem {
+    fn from(e: &RulesError) -> Self {
+        Self {
+            field: e.field(),
+            message: e.to_string(),
+        }
     }
 }
 
@@ -92,7 +97,9 @@ impl From<StoreError> for CommandError {
             StoreError::NotFound(_) => ErrorKind::NotFound,
             StoreError::UnsupportedSchema { .. } => ErrorKind::UnsupportedSchema,
             StoreError::BuiltinReadOnly => ErrorKind::BuiltinReadOnly,
-            StoreError::Rules(rules) => return Self::rules(rules),
+            StoreError::Rules(rules) => {
+                return Self::invalid_rules(std::slice::from_ref(rules));
+            }
             StoreError::Theme(_) => ErrorKind::Theme,
             StoreError::Io(_)
             | StoreError::Parse { .. }
@@ -112,7 +119,7 @@ impl From<GameError> for CommandError {
                 message,
                 Some(ErrorDetails::Issues { issues: v.0 }),
             ),
-            GameError::Rules(rules) => Self::rules(&rules),
+            GameError::Rules(rules) => Self::invalid_rules(std::slice::from_ref(&rules)),
             _ => Self::new(ErrorKind::Game, message, None),
         }
     }

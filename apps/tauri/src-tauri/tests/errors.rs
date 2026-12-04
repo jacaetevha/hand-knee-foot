@@ -1,4 +1,4 @@
-use hkf_core::error::{Field, GameError, StoreError, ValidationError, ValidationIssue};
+use hkf_core::error::{Field, GameError, RulesError, StoreError, ValidationError, ValidationIssue};
 use hkf_core::ids::PlayerId;
 use hkf_tauri::change::{GameChange, RosterChange};
 use hkf_tauri::error::CommandError;
@@ -61,5 +61,21 @@ fn roster_changes_read_tagged_json() {
             r#"{{"kind":"set_archived","id":"{id}","archived":true}}"#
         )),
         RosterChange::SetArchived { id, archived: true }
+    );
+}
+
+#[test]
+fn rules_errors_carry_every_problem() {
+    let err = CommandError::invalid_rules(&[RulesError::EmptyName, RulesError::NoRounds]);
+    assert_eq!(
+        serde_json::to_value(err).unwrap(),
+        json!({
+            "kind": "rules",
+            "message": "the rule set needs a name",
+            "details": {"rules": [
+                {"field": "name", "message": "the rule set needs a name"},
+                {"field": "rounds", "message": "the rule set needs at least one round"}
+            ]}
+        })
     );
 }

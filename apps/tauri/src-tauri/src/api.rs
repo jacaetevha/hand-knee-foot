@@ -2,12 +2,13 @@
 
 use chrono::Utc;
 use hkf_app::history::history_rows;
+use hkf_app::rules_form::summary;
 use hkf_app::session::{GameSession, latest_in_progress};
 use hkf_app::stats::{rules_played, stats_rows};
 use hkf_core::cards::{CardCounts, CardValues, count_points as pile_points};
 use hkf_core::error::StoreError;
 use hkf_core::game::{Game, Team};
-use hkf_core::ids::{GameId, TeamId};
+use hkf_core::ids::{GameId, PresetId, TeamId};
 use hkf_core::presets::builtin_presets;
 use hkf_core::roster::Roster;
 use hkf_core::rules::RuleSet;
@@ -15,11 +16,11 @@ use hkf_core::scoring::RoundEntry;
 use hkf_core::store::{Loaded, Revision};
 
 use crate::change::{GameChange, RosterChange};
-use crate::error::CommandError;
+use crate::error::{CommandError, RulesProblem};
 use crate::state::{AppState, lock};
 use crate::view::{
-    self, GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup,
-    StatsTable,
+    self, GameView, HistoryList, Home, NewTeam, PlayerAdded, PresetCard, Presets, RoundPreview,
+    RulesList, Startup, StatsTable,
 };
 
 /// The roster, the active theme and the startup notices (given once).
@@ -71,9 +72,9 @@ pub fn home(state: &AppState) -> Result<Home, CommandError> {
     Ok(Home { resume, notices })
 }
 
-/// Built-in and custom rule sets. Never fails: on a listing error, the
-/// built-ins alone (they need no files).
-pub fn list_presets(state: &AppState) -> Result<Presets, CommandError> {
+/// Built-in and custom rule sets with the listing notices (Dioxus `screens::list_presets`).
+/// Never fails: on a listing error, the built-ins alone (they need no files).
+fn presets_listing(state: &AppState) -> (Vec<RuleSet>, Vec<String>) {
     let mut notices = Vec::new();
     let presets = match state.store.list_presets() {
         Ok(listing) => {
@@ -95,6 +96,13 @@ pub fn list_presets(state: &AppState) -> Result<Presets, CommandError> {
             builtin_presets()
         }
     };
+    (presets, notices)
+}
+
+/// Built-in and custom rule sets. Never fails: on a listing error, the
+/// built-ins alone (they need no files).
+pub fn list_presets(state: &AppState) -> Result<Presets, CommandError> {
+    let (presets, notices) = presets_listing(state);
     Ok(Presets { presets, notices })
 }
 
@@ -217,4 +225,83 @@ pub fn change_roster(state: &AppState, change: RosterChange) -> Result<Roster, C
         .change(&state.store, |r| change.apply(r, Utc::now()))
         .map_err(CommandError::roster)?;
     Ok(session.roster.clone())
+}
+
+/// Every rule set with its summary, for the Rules screen.
+pub fn rules_list(state: &AppState) -> Result<RulesList, CommandError> {
+    let (presets, notices) = presets_listing(state);
+    let presets = presets
+        .into_iter()
+        .map(|rules| PresetCard {
+            summary: summary(&rules),
+            rules,
+        })
+        .collect();
+    Ok(RulesList { presets, notices })
+}
+
+/// Dioxus `rules.rs` `duplicate`: `rules.duplicate("{name} (copy)")`, saved at once as a new preset.
+pub fn duplicate_preset(state: &AppState, rules: RuleSet) -> Result<RuleSet, CommandError> {
+    let copy = rules.duplicate(format!("{} (copy)", rules.name));
+    state.store.save_preset(&copy, &Revision::absent())?;
+    Ok(copy)
+}
+
+/// Games keep their own copy; already gone is the same outcome.
+pub fn delete_preset(state: &AppState, id: PresetId) -> Result<(), CommandError> {
+    match state.store.delete_preset(&id) {
+        Ok(()) | Err(StoreError::NotFound(_)) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn load_preset(state: &AppState, id: PresetId) -> Result<Loaded<RuleSet>, CommandError> {
+    Ok(state.store.load_preset(&id)?)
+}
+
+/// Every problem, as `invalid_rules`, or nothing (the store's own check
+/// would report only the first).
+fn validate_all(rules: &RuleSet) -> Result<(), CommandError> {
+    let errors = rules.validate_all();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::invalid_rules(&errors))
+    }
+}
+
+/// Every problem first (`validate_all` → `invalid_rules`), then `store.save_preset(&rules, &expected)`.
+pub fn save_preset(
+    state: &AppState,
+    rules: RuleSet,
+    expected: Revision,
+) -> Result<Loaded<RuleSet>, CommandError> {
+    validate_all(&rules)?;
+    let revision = state.store.save_preset(&rules, &expected)?;
+    Ok(Loaded {
+        value: rules,
+        revision,
+    })
+}
+
+/// The conflict dialog's "Overwrite with mine" / "Keep it".
+pub fn save_preset_overwrite(
+    state: &AppState,
+    rules: RuleSet,
+) -> Result<Loaded<RuleSet>, CommandError> {
+    validate_all(&rules)?;
+    let revision = state.store.save_preset_overwrite(&rules)?;
+    Ok(Loaded {
+        value: rules,
+        revision,
+    })
+}
+
+/// The rule editor's live check: `validate_all`, each as `{ field, message }`.
+pub fn check_rules(rules: RuleSet) -> Result<Vec<RulesProblem>, CommandError> {
+    Ok(rules
+        .validate_all()
+        .iter()
+        .map(RulesProblem::from)
+        .collect())
 }

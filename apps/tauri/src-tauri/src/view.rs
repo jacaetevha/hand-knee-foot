@@ -61,6 +61,19 @@ pub struct StatsTable {
     pub notices: Vec<String>,
 }
 
+/// A rule set on the Rules screen, with its one-line summary (`hkf_app::rules_form::summary`).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct PresetCard {
+    pub rules: RuleSet,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct RulesList {
+    pub presets: Vec<PresetCard>,
+    pub notices: Vec<String>,
+}
+
 /// A team as New Game sends it.
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 pub struct NewTeam {

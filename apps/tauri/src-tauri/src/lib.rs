@@ -39,6 +39,13 @@ pub fn run() {
         commands::delete_game,
         commands::stats,
         commands::change_roster,
+        commands::rules_list,
+        commands::duplicate_preset,
+        commands::delete_preset,
+        commands::load_preset,
+        commands::save_preset,
+        commands::save_preset_overwrite,
+        commands::check_rules,
     ]);
     #[cfg(feature = "live-check")]
     let builder = builder
@@ -60,6 +67,13 @@ pub fn run() {
             commands::delete_game,
             commands::stats,
             commands::change_roster,
+            commands::rules_list,
+            commands::duplicate_preset,
+            commands::delete_preset,
+            commands::load_preset,
+            commands::save_preset,
+            commands::save_preset_overwrite,
+            commands::check_rules,
             live_check::live_check_report,
         ]);
     builder

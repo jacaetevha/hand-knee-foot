@@ -3,7 +3,7 @@
 
 use hkf_core::cards::{CardCounts, CardValues};
 use hkf_core::game::Game;
-use hkf_core::ids::{GameId, TeamId};
+use hkf_core::ids::{GameId, PresetId, TeamId};
 use hkf_core::roster::Roster;
 use hkf_core::rules::RuleSet;
 use hkf_core::scoring::RoundEntry;
@@ -12,10 +12,11 @@ use tauri::State;
 
 use crate::api;
 use crate::change::{GameChange, RosterChange};
-use crate::error::CommandError;
+use crate::error::{CommandError, RulesProblem};
 use crate::state::AppState;
 use crate::view::{
-    GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup, StatsTable,
+    GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, RulesList, Startup,
+    StatsTable,
 };
 
 #[tauri::command(async)]
@@ -121,4 +122,52 @@ pub fn change_roster(
     change: RosterChange,
 ) -> Result<Roster, CommandError> {
     api::change_roster(&state, change)
+}
+
+#[tauri::command(async)]
+pub fn rules_list(state: State<'_, AppState>) -> Result<RulesList, CommandError> {
+    api::rules_list(&state)
+}
+
+#[tauri::command(async)]
+pub fn duplicate_preset(
+    state: State<'_, AppState>,
+    rules: RuleSet,
+) -> Result<RuleSet, CommandError> {
+    api::duplicate_preset(&state, rules)
+}
+
+#[tauri::command(async)]
+pub fn delete_preset(state: State<'_, AppState>, id: PresetId) -> Result<(), CommandError> {
+    api::delete_preset(&state, id)
+}
+
+#[tauri::command(async)]
+pub fn load_preset(
+    state: State<'_, AppState>,
+    id: PresetId,
+) -> Result<Loaded<RuleSet>, CommandError> {
+    api::load_preset(&state, id)
+}
+
+#[tauri::command(async)]
+pub fn save_preset(
+    state: State<'_, AppState>,
+    rules: RuleSet,
+    expected: Revision,
+) -> Result<Loaded<RuleSet>, CommandError> {
+    api::save_preset(&state, rules, expected)
+}
+
+#[tauri::command(async)]
+pub fn save_preset_overwrite(
+    state: State<'_, AppState>,
+    rules: RuleSet,
+) -> Result<Loaded<RuleSet>, CommandError> {
+    api::save_preset_overwrite(&state, rules)
+}
+
+#[tauri::command(async)]
+pub fn check_rules(rules: RuleSet) -> Result<Vec<RulesProblem>, CommandError> {
+    api::check_rules(rules)
 }
