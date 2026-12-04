@@ -6,8 +6,10 @@
   import Toasts from "./components/Toasts.svelte";
   import { startApp } from "./lib/app.svelte";
   import { NAV_LINKS, href, isEditing, router, startRouter } from "./lib/router.svelte";
+  import History from "./screens/History.svelte";
   import Home from "./screens/Home.svelte";
   import NewGame from "./screens/NewGame.svelte";
+  import Players from "./screens/Players.svelte";
   import RoundSummary from "./screens/RoundSummary.svelte";
   import ScoreRound from "./screens/ScoreRound.svelte";
   import Scoreboard from "./screens/Scoreboard.svelte";
@@ -52,6 +54,10 @@
       <ScoreRound id={route.id} index={route.index} />
     {:else if route.name === "round_summary"}
       <RoundSummary id={route.id} index={route.index} />
+    {:else if route.name === "history"}
+      <History />
+    {:else if route.name === "players"}
+      <Players />
     {:else}
       <NotFound />
     {/if}
