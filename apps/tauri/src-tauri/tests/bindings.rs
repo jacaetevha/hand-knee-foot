@@ -1,26 +1,34 @@
-//! The TypeScript bindings in `apps/tauri/src/lib/bindings` and the presets
-//! fixture in `apps/tauri/src/test/presets.json` must match the Rust types
+//! The TypeScript bindings in `apps/tauri/src/lib/bindings`, the presets
+//! fixture in `apps/tauri/src/test/presets.json` and the labels in
+//! `apps/tauri/src/lib/labels.json` must match the Rust types and `hkf-app`
 //! (spec §13). `HKF_WRITE_BINDINGS=1` rewrites them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use hkf_app::history::{HistoryRow, HistoryTeam};
+use hkf_app::rules_form::{kind_label, pile_label};
+use hkf_app::stats::StatsRow;
 use hkf_core::book::BookField;
 use hkf_core::cards::{CardCounts, CardValues};
 use hkf_core::error::{RulesField, ValidationIssue};
 use hkf_core::game::{Game, GamePhase, Standing};
 use hkf_core::presets::builtin_presets;
 use hkf_core::roster::Roster;
-use hkf_core::rules::{BookKind, RuleSet};
+use hkf_core::rules::{BookKind, Pile, RuleSet};
 use hkf_core::scoring::RoundEntry;
 use hkf_core::store::{Loaded, Revision};
-use hkf_tauri::change::GameChange;
+use hkf_core::theme::ThemeMeta;
+use hkf_tauri::change::{GameChange, RosterChange};
 use hkf_tauri::error::{CommandError, ErrorDetails, ErrorKind, RulesProblem};
 use hkf_tauri::view::{
-    ActiveTheme, BookPreview, GameView, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup,
-    TeamPreview, TeamView,
+    ActiveTheme, BookPreview, GameView, HistoryList, Home, NewTeam, PlayerAdded, PresetCard,
+    Presets, RoundPreview, RulesList, SettingsInfo, Startup, StatsTable, TeamPreview, TeamView,
+    ThemeCard, ThemeList,
 };
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 use ts_rs::{Config, TS};
 
 const REWRITE: &str = "HKF_WRITE_BINDINGS";
@@ -68,6 +76,19 @@ fn export(dir: &Path) {
         RoundPreview,
         TeamPreview,
         BookPreview,
+        HistoryList,
+        HistoryRow,
+        HistoryTeam,
+        StatsTable,
+        StatsRow,
+        RosterChange,
+        PresetCard,
+        RulesList,
+        ThemeMeta,
+        ThemeCard,
+        ThemeList,
+        SettingsInfo,
+        Pile,
     );
 }
 
@@ -152,5 +173,49 @@ fn presets_fixture_is_up_to_date() {
     let committed = fs::read_to_string(&path).unwrap_or_default();
     if committed != fresh {
         stale(&["presets.json".to_string()]);
+    }
+}
+
+/// `{ <serde name>: label }` for each value.
+fn labels<T: Serialize + Copy>(values: &[T], label: fn(T) -> &'static str) -> Value {
+    let map: Map<String, Value> = values
+        .iter()
+        .map(|v| {
+            let name = serde_json::to_value(v)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_string();
+            (name, Value::from(label(*v)))
+        })
+        .collect();
+    Value::Object(map)
+}
+
+#[test]
+fn labels_fixture_is_up_to_date() {
+    let kinds = [
+        BookKind::Clean,
+        BookKind::Dirty,
+        BookKind::Wild,
+        BookKind::Special,
+    ];
+    let piles = [Pile::Hand, Pile::Knee, Pile::Foot];
+    let fresh = serde_json::to_string_pretty(&json!({
+        "kinds": labels(&kinds, kind_label),
+        "piles": labels(&piles, pile_label),
+    }))
+    .unwrap()
+        + "\n";
+    let path = frontend("src/lib/labels.json");
+
+    if std::env::var_os(REWRITE).is_some() {
+        fs::write(&path, fresh).unwrap();
+        return;
+    }
+
+    let committed = fs::read_to_string(&path).unwrap_or_default();
+    if committed != fresh {
+        stale(&["labels.json".to_string()]);
     }
 }

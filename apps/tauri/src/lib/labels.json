@@ -1,0 +1,13 @@
+{
+  "kinds": {
+    "clean": "Clean",
+    "dirty": "Dirty",
+    "special": "Special rank",
+    "wild": "Wild card"
+  },
+  "piles": {
+    "foot": "Foot",
+    "hand": "Hand",
+    "knee": "Knee"
+  }
+}
