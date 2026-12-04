@@ -1,10 +1,10 @@
-<!-- Home: Resume card and New Game (Dioxus `screens/home.rs`, spec §8.1). -->
+<!-- Home: Resume card, New Game and the section tiles (Dioxus `screens/home.rs`, spec §8.1). -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, errorMessage } from "../lib/api";
   import type { GameView } from "../lib/bindings/GameView";
   import { points } from "../lib/format";
-  import { href } from "../lib/router.svelte";
+  import { NAV_LINKS, href } from "../lib/router.svelte";
   import { error } from "../lib/toasts.svelte";
 
   const CARDS =
@@ -62,4 +62,9 @@
       </div>
     </div>
   </div>
+  <nav class="row nav-tiles" aria-label="More">
+    {#each NAV_LINKS as link (link.label)}
+      <a class="button" href={href(link.route)}>{link.label}</a>
+    {/each}
+  </nav>
 </main>

@@ -1,11 +1,11 @@
-<!-- The shell around every screen (Dioxus `app.rs` `Shell`, without the part-2 nav). -->
+<!-- The shell around every screen (Dioxus `app.rs` `Shell`). -->
 <script lang="ts">
   import { onMount } from "svelte";
   import Brand from "./components/Brand.svelte";
   import NotFound from "./components/NotFound.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { startApp } from "./lib/app.svelte";
-  import { href, router, startRouter } from "./lib/router.svelte";
+  import { NAV_LINKS, href, isEditing, router, startRouter } from "./lib/router.svelte";
   import Home from "./screens/Home.svelte";
   import NewGame from "./screens/NewGame.svelte";
   import RoundSummary from "./screens/RoundSummary.svelte";
@@ -20,7 +20,7 @@
 
   // Editing screens have their own Cancel, which asks before discarding;
   // a link there would drop the edits in one click.
-  const editing = $derived(router.route.name === "score_round");
+  const editing = $derived(isEditing(router.route));
 </script>
 
 <div class="app">
@@ -31,6 +31,13 @@
       <a class="brand" href={href({ name: "home" })}><Brand /></a>
     {/if}
     <div class="spacer"></div>
+    {#if !editing}
+      <nav class="topnav" aria-label="Main">
+        {#each NAV_LINKS as link (link.label)}
+          <a href={href(link.route)} class:active={href(router.route) === href(link.route)}>{link.label}</a>
+        {/each}
+      </nav>
+    {/if}
   </header>
   <!-- Each route mounts fresh, so a game screen loads once per visit (spec §10). -->
   {#key href(router.route)}

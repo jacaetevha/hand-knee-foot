@@ -1,6 +1,7 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
+import { NAV_LINKS, href } from "../lib/router.svelte";
 import { toasts } from "../lib/toasts.svelte";
 import { GAME_ID, HF, makeGame, makeView, mockBackend } from "../test/fixtures";
 import Home from "./Home.svelte";
@@ -50,4 +51,14 @@ test("it resumes the game in progress", async () => {
       ["1 saved game(s) are from a newer version of the app and are hidden.", true],
     ]),
   );
+});
+
+test("links to every section as tiles", async () => {
+  mockBackend({ home: () => ({ resume: null, notices: [] }) });
+  const { container } = render(Home);
+  const nav = container.querySelector("nav.row.nav-tiles");
+  expect(nav?.getAttribute("aria-label")).toBe("More");
+  const tiles = [...(nav?.querySelectorAll("a.button") ?? [])].map((a) => [a.textContent, a.getAttribute("href")]);
+  expect(tiles).toEqual(NAV_LINKS.map((l) => [l.label, href(l.route)]));
+  await new Promise((r) => setTimeout(r, 0));
 });
