@@ -36,7 +36,7 @@ pub fn add_round(rules: &mut RuleSet) {
             optional: false,
         },
         |last| RoundRule {
-            meld_minimum: last.meld_minimum + 30,
+            meld_minimum: last.meld_minimum.saturating_add(30),
             optional: last.optional,
         },
     );
@@ -153,6 +153,9 @@ mod tests {
         rules.rounds.clear();
         add_round(&mut rules);
         assert_eq!(rules.rounds[0].meld_minimum, 50);
+        rules.rounds[0].meld_minimum = u32::MAX;
+        add_round(&mut rules);
+        assert_eq!(rules.rounds[1].meld_minimum, u32::MAX);
     }
 
     #[test]

@@ -10,6 +10,7 @@ import type { RuleSet } from "./bindings/RuleSet";
 import type { RulesField } from "./bindings/RulesField";
 import type { RulesProblem } from "./bindings/RulesProblem";
 import { RANKS, pileLabel } from "./cards";
+import { U32_MAX } from "./inputs";
 import labels from "./labels.json";
 
 export { pileLabel };
@@ -34,7 +35,7 @@ export function addRound(rules: RuleSet): void {
   rules.rounds.push(
     last === undefined
       ? { meld_minimum: 50, optional: false }
-      : { meld_minimum: last.meld_minimum + 30, optional: last.optional },
+      : { meld_minimum: Math.min(U32_MAX, last.meld_minimum + 30), optional: last.optional },
   );
 }
 

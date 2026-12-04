@@ -73,3 +73,25 @@ test("switchTheme applies the CSS; a failure keeps the theme", async () => {
   expect(app.activeTheme).toBe("ocean");
   expect(document.getElementById("active-theme")?.textContent).toBe(OCEAN.css);
 });
+
+test("theme switches are sent one at a time, and the newest one shows", async () => {
+  const sent: string[] = [];
+  const release: Array<() => void> = [];
+  mockBackend({
+    switch_theme: ({ slug }: { slug: string }) => {
+      sent.push(slug);
+      return new Promise((resolve) => release.push(() => resolve({ slug, css: `/* ${slug} */` })));
+    },
+  });
+  const first = switchTheme("ocean");
+  const second = switchTheme("rose");
+  await new Promise((r) => setTimeout(r, 0));
+  expect(sent).toEqual(["ocean"]);
+  release[0]();
+  expect(await first).toBe(false);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(sent).toEqual(["ocean", "rose"]);
+  release[1]();
+  expect(await second).toBe(true);
+  expect(app.activeTheme).toBe("rose");
+});

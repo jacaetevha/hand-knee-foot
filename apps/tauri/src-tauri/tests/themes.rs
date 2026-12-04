@@ -100,6 +100,19 @@ fn a_bad_theme_file_is_refused_with_its_name() {
         "Couldn't add bad.css: themes cannot use @import"
     );
 
+    let huge = upload(
+        &files,
+        "huge.css",
+        &vec![b' '; (api::MAX_THEME_BYTES + 1) as usize],
+    );
+    let err = api::import_theme_file(&state, &huge).unwrap_err();
+    assert_eq!(
+        err.message,
+        "Couldn't add huge.css: the file is too large for a theme (1 MB at most)"
+    );
+    let err = api::import_theme_file(&state, files.path()).unwrap_err();
+    assert!(err.message.ends_with(": not a file"), "{}", err.message);
+
     let bin = upload(&files, "bin.css", &[0xff, 0xfe]);
     let err = api::import_theme_file(&state, &bin).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Store);

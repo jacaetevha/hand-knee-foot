@@ -59,6 +59,10 @@ export function setActiveTheme(theme: ActiveTheme): void {
 
 /** Bumped per `switchTheme` call, so only the latest call's answer counts. */
 let switchCalls = 0;
+/** Switches are sent one at a time: the backend runs commands on a thread
+ *  pool, so two in flight could be saved in the other order, leaving
+ *  settings.json on a theme other than the one shown. */
+let switchQueue: Promise<unknown> = Promise.resolve();
 
 /** Dioxus `AppState::switch_theme`: true if switched; else `Couldn't switch theme: {message}`.
  *  Latest wins: a reply (or failure) for an older call is ignored (returns
@@ -66,7 +70,9 @@ let switchCalls = 0;
 export async function switchTheme(slug: string): Promise<boolean> {
   const call = ++switchCalls;
   try {
-    const theme = await api.switchTheme(slug);
+    const send = switchQueue.then(() => api.switchTheme(slug));
+    switchQueue = send.catch(() => undefined);
+    const theme = await send;
     if (call !== switchCalls) return false;
     setActiveTheme(theme);
     return true;

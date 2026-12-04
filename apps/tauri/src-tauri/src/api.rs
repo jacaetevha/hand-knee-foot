@@ -1,6 +1,7 @@
 //! The commands as plain functions of the state, so tests call them without a window.
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use chrono::Utc;
@@ -354,12 +355,32 @@ pub fn import_theme_file(state: &AppState, path: &Path) -> Result<ThemeMeta, Com
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let prefix = format!("Couldn't add {name}: ");
-    let css = fs::read_to_string(path)
-        .map_err(|e| CommandError::store(e.to_string()).with_prefix(&prefix))?;
+    let css = read_theme_file(path)
+        .map_err(|message| CommandError::store(message).with_prefix(&prefix))?;
     state
         .store
         .import_theme(&name, &css)
         .map_err(|e| CommandError::from(e).with_prefix(&prefix))
+}
+
+/// A theme is CSS text; anything bigger than this was picked by mistake.
+pub const MAX_THEME_BYTES: u64 = 1024 * 1024;
+
+/// A regular file of at most `MAX_THEME_BYTES`, as UTF-8. Never reads more
+/// than that, so a huge file or a device can't hang the command.
+fn read_theme_file(path: &Path) -> Result<String, String> {
+    let meta = fs::metadata(path).map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err("not a file".into());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|f| f.take(MAX_THEME_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_THEME_BYTES {
+        return Err("the file is too large for a theme (1 MB at most)".into());
+    }
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
 /// Delete a custom theme; the active theme afterwards (Midnight felt if it was this one,

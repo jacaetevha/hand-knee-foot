@@ -24,6 +24,10 @@ test("added rounds keep optional rounds last", () => {
   rules.rounds = [];
   addRound(rules);
   expect(rules.rounds[0].meld_minimum).toBe(50);
+  // Stays a valid u32, so the core can still check the rules.
+  rules.rounds[0].meld_minimum = 4294967295;
+  addRound(rules);
+  expect(rules.rounds[1].meld_minimum).toBe(4294967295);
 });
 
 test("piles keep their order", () => {
