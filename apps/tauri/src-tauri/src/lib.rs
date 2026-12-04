@@ -20,7 +20,9 @@ pub fn run() {
     let store = live_check::prepare();
     let state = state::AppState::load(store);
 
-    let builder = tauri::Builder::default().manage(state);
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(state);
     #[cfg(not(feature = "live-check"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::startup,
@@ -46,6 +48,12 @@ pub fn run() {
         commands::save_preset,
         commands::save_preset_overwrite,
         commands::check_rules,
+        commands::themes,
+        commands::switch_theme,
+        commands::upload_theme,
+        commands::delete_theme,
+        commands::settings,
+        commands::open_data_folder,
     ]);
     #[cfg(feature = "live-check")]
     let builder = builder
@@ -74,6 +82,12 @@ pub fn run() {
             commands::save_preset,
             commands::save_preset_overwrite,
             commands::check_rules,
+            commands::themes,
+            commands::switch_theme,
+            commands::upload_theme,
+            commands::delete_theme,
+            commands::settings,
+            commands::open_data_folder,
             live_check::live_check_report,
         ]);
     builder

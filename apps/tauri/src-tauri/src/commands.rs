@@ -8,15 +8,17 @@ use hkf_core::roster::Roster;
 use hkf_core::rules::RuleSet;
 use hkf_core::scoring::RoundEntry;
 use hkf_core::store::{Loaded, Revision};
+use hkf_core::theme::ThemeMeta;
 use tauri::State;
+use tauri_plugin_dialog::DialogExt;
 
 use crate::api;
 use crate::change::{GameChange, RosterChange};
 use crate::error::{CommandError, RulesProblem};
 use crate::state::AppState;
 use crate::view::{
-    GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, RulesList, Startup,
-    StatsTable,
+    ActiveTheme, GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview,
+    RulesList, SettingsInfo, Startup, StatsTable, ThemeList,
 };
 
 #[tauri::command(async)]
@@ -170,4 +172,52 @@ pub fn save_preset_overwrite(
 #[tauri::command(async)]
 pub fn check_rules(rules: RuleSet) -> Result<Vec<RulesProblem>, CommandError> {
     api::check_rules(rules)
+}
+
+#[tauri::command(async)]
+pub fn themes(state: State<'_, AppState>) -> Result<ThemeList, CommandError> {
+    api::themes(&state)
+}
+
+#[tauri::command(async)]
+pub fn switch_theme(state: State<'_, AppState>, slug: String) -> Result<ActiveTheme, CommandError> {
+    api::switch_theme(&state, slug)
+}
+
+/// "Upload a theme…": the system file picker (from Rust, so the window needs no
+/// dialog permission), then `api::import_theme_file`. `None` if nothing was chosen.
+/// It must stay `async`: `blocking_pick_file` must not run on the main thread.
+#[tauri::command(async)]
+pub fn upload_theme(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<ThemeMeta>, CommandError> {
+    let Some(file) = app
+        .dialog()
+        .file()
+        .add_filter("CSS", &["css"])
+        .set_title("Upload a theme")
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = file
+        .into_path()
+        .map_err(|e| CommandError::store(format!("Couldn't open the chosen file: {e}")))?;
+    api::import_theme_file(&state, &path).map(Some)
+}
+
+#[tauri::command(async)]
+pub fn delete_theme(state: State<'_, AppState>, slug: String) -> Result<ActiveTheme, CommandError> {
+    api::delete_theme(&state, slug)
+}
+
+#[tauri::command(async)]
+pub fn settings(state: State<'_, AppState>) -> Result<SettingsInfo, CommandError> {
+    api::settings(&state)
+}
+
+#[tauri::command(async)]
+pub fn open_data_folder(state: State<'_, AppState>) -> Result<(), CommandError> {
+    api::open_data_folder(&state)
 }

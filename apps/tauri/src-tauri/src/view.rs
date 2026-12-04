@@ -12,6 +12,7 @@ use hkf_core::ids::{GameId, PlayerId, TeamId};
 use hkf_core::roster::Roster;
 use hkf_core::rules::{BookKind, RuleSet};
 use hkf_core::scoring::{BookLine, RoundEntry, RoundScore, score_entry};
+use hkf_core::theme::ThemeMeta;
 use hkf_core::validate::validate_round;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -71,6 +72,30 @@ pub struct PresetCard {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct RulesList {
     pub presets: Vec<PresetCard>,
+    pub notices: Vec<String>,
+}
+
+/// A theme with its CSS (`""` for Midnight felt), for its preview.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct ThemeCard {
+    pub meta: ThemeMeta,
+    pub css: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct ThemeList {
+    pub themes: Vec<ThemeCard>,
+    pub notices: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct SettingsInfo {
+    /// For the theme menu: Midnight felt first, then by name.
+    pub themes: Vec<ThemeMeta>,
+    /// `store.root()`, shown as text.
+    pub data_dir: String,
+    /// `CARGO_PKG_VERSION`.
+    pub version: String,
     pub notices: Vec<String>,
 }
 

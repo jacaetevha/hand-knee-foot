@@ -1,12 +1,16 @@
 //! The commands as plain functions of the state, so tests call them without a window.
 
+use std::fs;
+use std::path::Path;
+
 use chrono::Utc;
 use hkf_app::history::history_rows;
 use hkf_app::rules_form::summary;
 use hkf_app::session::{GameSession, latest_in_progress};
 use hkf_app::stats::{rules_played, stats_rows};
+use hkf_app::theme::apply_theme;
 use hkf_core::cards::{CardCounts, CardValues, count_points as pile_points};
-use hkf_core::error::StoreError;
+use hkf_core::error::{StoreError, ThemeError};
 use hkf_core::game::{Game, Team};
 use hkf_core::ids::{GameId, PresetId, TeamId};
 use hkf_core::presets::builtin_presets;
@@ -14,13 +18,14 @@ use hkf_core::roster::Roster;
 use hkf_core::rules::RuleSet;
 use hkf_core::scoring::RoundEntry;
 use hkf_core::store::{Loaded, Revision};
+use hkf_core::theme::{BUILTIN_THEME_SLUG, ThemeMeta, builtin_theme};
 
 use crate::change::{GameChange, RosterChange};
 use crate::error::{CommandError, RulesProblem};
 use crate::state::{AppState, lock};
 use crate::view::{
-    self, GameView, HistoryList, Home, NewTeam, PlayerAdded, PresetCard, Presets, RoundPreview,
-    RulesList, Startup, StatsTable,
+    self, ActiveTheme, GameView, HistoryList, Home, NewTeam, PlayerAdded, PresetCard, Presets,
+    RoundPreview, RulesList, SettingsInfo, Startup, StatsTable, ThemeCard, ThemeList,
 };
 
 /// The roster, the active theme and the startup notices (given once).
@@ -304,4 +309,90 @@ pub fn check_rules(rules: RuleSet) -> Result<Vec<RulesProblem>, CommandError> {
         .iter()
         .map(RulesProblem::from)
         .collect())
+}
+
+/// Every theme's metadata; on a listing error a notice ("Couldn't list themes: {e}")
+/// and Midnight felt alone (Dioxus `load_themes` / Settings).
+fn theme_metas(state: &AppState) -> (Vec<ThemeMeta>, Vec<String>) {
+    match state.store.list_themes() {
+        Ok(metas) => (metas, Vec::new()),
+        Err(e) => (
+            vec![builtin_theme()],
+            vec![format!("Couldn't list themes: {e}")],
+        ),
+    }
+}
+
+/// Each theme with its CSS; one deleted mid-scan is skipped.
+pub fn themes(state: &AppState) -> Result<ThemeList, CommandError> {
+    let (metas, notices) = theme_metas(state);
+    let themes = metas
+        .into_iter()
+        .filter_map(|meta| {
+            let css = state.store.theme_css(&meta.slug).ok()?;
+            Some(ThemeCard { meta, css })
+        })
+        .collect();
+    Ok(ThemeList { themes, notices })
+}
+
+/// Dioxus `AppState::switch_theme`: `hkf_app::theme::apply_theme`, then the
+/// state's active theme. Nothing changes on failure. Holds the `state.theme` lock
+/// across `apply_theme` and the update, so switches (and deletes) are serial.
+pub fn switch_theme(state: &AppState, slug: String) -> Result<ActiveTheme, CommandError> {
+    let mut active = lock(&state.theme);
+    let css = apply_theme(&state.store, &slug)?;
+    *active = ActiveTheme { slug, css };
+    Ok(active.clone())
+}
+
+/// Read and import a chosen file (the upload command's half that needs no window).
+/// Every failure's message starts "Couldn't add {file name}: ".
+pub fn import_theme_file(state: &AppState, path: &Path) -> Result<ThemeMeta, CommandError> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let prefix = format!("Couldn't add {name}: ");
+    let css = fs::read_to_string(path)
+        .map_err(|e| CommandError::store(e.to_string()).with_prefix(&prefix))?;
+    state
+        .store
+        .import_theme(&name, &css)
+        .map_err(|e| CommandError::from(e).with_prefix(&prefix))
+}
+
+/// Delete a custom theme; the active theme afterwards (Midnight felt if it was this one,
+/// as the core switches settings). Already gone is the same outcome. Holds the
+/// `state.theme` lock across the delete and the update, like `switch_theme`.
+pub fn delete_theme(state: &AppState, slug: String) -> Result<ActiveTheme, CommandError> {
+    let mut active = lock(&state.theme);
+    match state.store.delete_theme(&slug) {
+        Ok(()) | Err(StoreError::Theme(ThemeError::NotFound(_))) => {
+            if active.slug == slug {
+                *active = ActiveTheme {
+                    slug: BUILTIN_THEME_SLUG.to_string(),
+                    css: String::new(),
+                };
+            }
+            Ok(active.clone())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn settings(state: &AppState) -> Result<SettingsInfo, CommandError> {
+    let (themes, notices) = theme_metas(state);
+    Ok(SettingsInfo {
+        themes,
+        data_dir: state.store.root().display().to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        notices,
+    })
+}
+
+/// `tauri_plugin_opener::open_path(store.root(), None::<&str>)`; a failure is `CommandError::store(e.to_string())`.
+pub fn open_data_folder(state: &AppState) -> Result<(), CommandError> {
+    tauri_plugin_opener::open_path(state.store.root(), None::<&str>)
+        .map_err(|e| CommandError::store(e.to_string()))
 }

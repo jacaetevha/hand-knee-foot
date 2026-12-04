@@ -28,3 +28,11 @@ fn window_matches_the_dioxus_app() {
     assert_eq!(window["minWidth"], 768);
     assert_eq!(window["minHeight"], 560);
 }
+
+#[test]
+fn the_window_grants_no_permissions() {
+    let capability: Value =
+        serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    assert_eq!(capability["permissions"], serde_json::json!([]));
+}

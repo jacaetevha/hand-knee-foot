@@ -68,6 +68,17 @@ impl CommandError {
         Self::new(ErrorKind::Roster, message, None)
     }
 
+    /// Kind `store`, no details: an I/O failure outside the store (reading an upload, opening a folder).
+    pub fn store(message: String) -> Self {
+        Self::new(ErrorKind::Store, message, None)
+    }
+
+    /// The same error with `prefix` before its message, e.g. "Couldn't add ocean.css: ".
+    pub fn with_prefix(mut self, prefix: &str) -> Self {
+        self.message = format!("{prefix}{}", self.message);
+        self
+    }
+
     /// Kind `rules`; the message is the first problem's; `details.rules` lists every one, in form order.
     pub fn invalid_rules(errors: &[RulesError]) -> Self {
         let rules: Vec<RulesProblem> = errors.iter().map(RulesProblem::from).collect();
