@@ -15,6 +15,8 @@
   import Rules from "./screens/Rules.svelte";
   import ScoreRound from "./screens/ScoreRound.svelte";
   import Scoreboard from "./screens/Scoreboard.svelte";
+  import Settings from "./screens/Settings.svelte";
+  import Themes from "./screens/Themes.svelte";
 
   onMount(() => {
     const stop = startRouter();
@@ -64,6 +66,10 @@
       <Rules />
     {:else if route.name === "rule_editor"}
       <RuleEditor id={route.id} />
+    {:else if route.name === "themes"}
+      <Themes />
+    {:else if route.name === "settings"}
+      <Settings />
     {:else}
       <NotFound />
     {/if}

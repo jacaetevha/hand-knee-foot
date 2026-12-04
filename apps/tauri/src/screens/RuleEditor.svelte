@@ -294,10 +294,7 @@
 
     <section class="card">
       <h2>Book types</h2>
-      <p class="muted">
-        A book's bonus is added to the value of its cards. Every rule set has one Clean and one Dirty type; a Wild card
-        type and special-rank types (like 7s) are optional.
-      </p>
+      <p class="muted">A book's bonus is added to the value of its cards. Every rule set has one Clean and one Dirty type; a Wild card type and special-rank types (like 7s) are optional.</p>
       <div class="stack">
         {#each rules.book_types as book, i (book.id)}
           <div class="row book-type">
