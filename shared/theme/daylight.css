@@ -1,0 +1,37 @@
+/* @name Daylight  @author Hand, Knee & Foot */
+/* Built in. A light theme for bright rooms: cream paper, dark ink, navy accents. */
+:root {
+  --color-scheme: light;
+
+  --bg: #f6f1e7;
+  --bg-felt: radial-gradient(ellipse at 50% 0%, #fffaf0 0%, #f6f1e7 50%, #ebe3d3 100%);
+  --bg-elevated: #fffdf8;
+  --bg-sunken: #efe8da;
+  --border: rgba(60, 45, 20, 0.15);
+  --border-strong: rgba(60, 45, 20, 0.38);
+
+  --text: #22201b;
+  --text-muted: #5c574c;
+  --text-faint: #857e70;
+
+  --accent: #1d4f7a;
+  --accent-hover: #276399;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(29, 79, 122, 0.1);
+  --danger: #b3261e;
+  --danger-soft: rgba(179, 38, 30, 0.1);
+  --success: #1e7a4c;
+  --success-soft: rgba(30, 122, 76, 0.12);
+  --suit-red: #c0262d;
+  --suit-black: #1d1d1f;
+
+  --book-clean: #c0262d;
+  --book-dirty: #3a3a3a;
+  --book-wild: #6b4fa8;
+  --book-special: #1f7a8c;
+
+  --shadow: 0 8px 24px rgba(60, 45, 20, 0.12), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
+  --shadow-sm: 0 2px 6px rgba(60, 45, 20, 0.14);
+  --leader-glow: 0 0 0 1px var(--accent), 0 0 24px rgba(29, 79, 122, 0.25);
+  --focus-ring: 0 0 0 3px rgba(29, 79, 122, 0.45);
+}

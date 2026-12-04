@@ -15,14 +15,14 @@ struct ThemeCard {
 }
 
 /// Every theme with its CSS. A theme deleted mid-scan is skipped; a listing
-/// error is a toast, and Midnight felt is always there.
+/// error is a toast, and the built-in themes are always there.
 fn load_themes(app: &mut AppState) -> Vec<ThemeCard> {
     let store = app.store();
     let metas = match store.list_themes() {
         Ok(metas) => metas,
         Err(e) => {
             app.error(format!("Couldn't list themes: {e}"));
-            vec![hkf_core::theme::builtin_theme()]
+            hkf_core::theme::builtin_themes()
         }
     };
     metas
@@ -132,7 +132,7 @@ pub fn Themes() -> Element {
                     "from the internet: use data: URLs for images and fonts."
                 }
                 pre { class: "code",
-                    "/* @name Ocean  @author You */\n:root {{\n  --bg: #0d1b2a;\n  --bg-elevated: #14283b;\n  --accent: #3fa7d6;\n  --accent-contrast: #04121c;\n}}"
+                    "/* @name Harbor  @author You */\n:root {{\n  --bg: #1b1d2a;\n  --bg-elevated: #262a3b;\n  --accent: #e07a5f;\n  --accent-contrast: #1a0d08;\n}}"
                 }
             }
         }
@@ -162,6 +162,9 @@ fn ThemeTile(
             div { class: "card-title",
                 div {
                     h3 { "{meta.name}" }
+                    if meta.builtin {
+                        span { class: "tag", "Built in" }
+                    }
                     if let Some(author) = &meta.author {
                         span { class: "muted", "by {author}" }
                     }
@@ -227,18 +230,21 @@ mod tests {
         let (_dir, store) = temp_store();
         store
             .import_theme(
-                "ocean.css",
-                "/* @name Ocean @author Kim */ :root { --accent: #3fa7d6; }",
+                "harbor.css",
+                "/* @name Harbor @author Kim */ :root { --accent: #e07a5f; }",
             )
             .unwrap();
         let full = render_route(&store, "/themes");
-        assert_eq!(full.matches("srcdoc=").count(), 2);
+        assert_eq!(full.matches("srcdoc=").count(), 4);
         let html = without_previews(&full);
-        assert!(html.contains("Midnight felt"), "{html}");
-        assert!(html.contains("Ocean"), "{html}");
+        for name in ["Midnight felt", "Ocean", "Daylight", "Harbor"] {
+            assert!(html.contains(name), "{name}: {html}");
+        }
+        assert_eq!(html.matches(">Built in<").count(), 3, "{html}");
+        assert_eq!(html.matches("Delete…").count(), 1, "{html}");
         assert!(html.contains("by Kim"), "{html}");
         assert!(
-            html.contains("--accent: #3fa7d6"),
+            html.contains("--accent: #e07a5f"),
             "the CSS rides in data-css: {html}"
         );
         assert_eq!(html.matches("In use").count(), 1, "{html}");

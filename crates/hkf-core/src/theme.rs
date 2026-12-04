@@ -8,8 +8,42 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ThemeError;
 
+/// The default theme: Midnight felt, which is the base stylesheet itself.
 pub const BUILTIN_THEME_SLUG: &str = "midnight-felt";
 pub const BUILTIN_THEME_NAME: &str = "Midnight felt";
+
+/// A theme that ships with the app. Its CSS is layered over the base
+/// stylesheet like an uploaded theme's; Midnight felt's is empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuiltinTheme {
+    pub slug: &'static str,
+    pub name: &'static str,
+    pub css: &'static str,
+}
+
+/// In the order the Themes screen lists them.
+pub const BUILTIN_THEMES: [BuiltinTheme; 3] = [
+    BuiltinTheme {
+        slug: BUILTIN_THEME_SLUG,
+        name: BUILTIN_THEME_NAME,
+        css: "",
+    },
+    BuiltinTheme {
+        slug: "ocean",
+        name: "Ocean",
+        css: include_str!("../../../shared/theme/ocean.css"),
+    },
+    BuiltinTheme {
+        slug: "daylight",
+        name: "Daylight",
+        css: include_str!("../../../shared/theme/daylight.css"),
+    },
+];
+
+/// The built-in theme with this slug.
+pub fn builtin(slug: &str) -> Option<&'static BuiltinTheme> {
+    BUILTIN_THEMES.iter().find(|t| t.slug == slug)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThemeMeta {
@@ -19,13 +53,17 @@ pub struct ThemeMeta {
     pub builtin: bool,
 }
 
-pub fn builtin_theme() -> ThemeMeta {
-    ThemeMeta {
-        slug: BUILTIN_THEME_SLUG.to_string(),
-        name: BUILTIN_THEME_NAME.to_string(),
-        author: None,
-        builtin: true,
-    }
+/// Every built-in theme, Midnight felt first.
+pub fn builtin_themes() -> Vec<ThemeMeta> {
+    BUILTIN_THEMES
+        .iter()
+        .map(|t| ThemeMeta {
+            slug: t.slug.to_string(),
+            name: t.name.to_string(),
+            author: None,
+            builtin: true,
+        })
+        .collect()
 }
 
 /// `(name, author)` from the first comment, e.g. `/* @name Ocean  @author Jason */`.
@@ -172,6 +210,21 @@ fn scheme(value: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn built_in_themes_are_valid_and_named_by_their_headers() {
+        assert_eq!(BUILTIN_THEMES[0].slug, BUILTIN_THEME_SLUG);
+        for theme in BUILTIN_THEMES {
+            validate_css(theme.css).unwrap_or_else(|e| panic!("{}: {e}", theme.slug));
+            assert_eq!(slugify(theme.name), theme.slug);
+            if !theme.css.is_empty() {
+                assert_eq!(parse_meta(theme.css).0.as_deref(), Some(theme.name));
+            }
+        }
+        assert_eq!(builtin("ocean").map(|t| t.name), Some("Ocean"));
+        assert!(builtin("harbor").is_none());
+        assert_eq!(builtin_themes().len(), BUILTIN_THEMES.len());
+    }
 
     #[test]
     fn meta_from_one_line_header() {

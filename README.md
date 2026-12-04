@@ -62,15 +62,18 @@ and Windows.
 
 ## Themes
 
+Three themes are built in: Midnight felt (the default), Ocean and Daylight (a light theme).
+Their files are in `shared/theme`.
+
 A theme is one CSS file that overrides Midnight felt's design tokens (the variables at the
 top of `shared/theme/base.css`); anything it leaves out keeps the Midnight felt value.
 Upload one from **Themes**. An optional first comment names it:
 
 ```css
-/* @name Ocean  @author You */
+/* @name Harbor  @author You */
 :root {
-  --bg: #0d1b2a;
-  --accent: #3fa7d6;
+  --bg: #1b1d2a;
+  --accent: #e07a5f;
 }
 ```
 

@@ -49,17 +49,17 @@ mod tests {
     fn applying_a_theme_remembers_it_and_a_missing_one_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
-        let ocean = store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+        let harbor = store
+            .import_theme("harbor.css", ":root { --accent: #3fa7d6; }")
             .unwrap();
         assert!(
-            apply_theme(&store, &ocean.slug)
+            apply_theme(&store, &harbor.slug)
                 .unwrap()
                 .contains("#3fa7d6")
         );
-        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
+        assert_eq!(store.load_settings().unwrap().0.active_theme, harbor.slug);
         assert!(apply_theme(&store, "gone").is_err());
-        assert_eq!(store.load_settings().unwrap().0.active_theme, ocean.slug);
+        assert_eq!(store.load_settings().unwrap().0.active_theme, harbor.slug);
         assert_eq!(apply_theme(&store, BUILTIN_THEME_SLUG).unwrap(), "");
     }
 
@@ -71,14 +71,16 @@ mod tests {
             active_theme_css(&store, BUILTIN_THEME_SLUG),
             (String::new(), None)
         );
-        let (css, message) = active_theme_css(&store, "ocean");
+        let (css, message) = active_theme_css(&store, "daylight");
+        assert!(css.contains("--color-scheme: light") && message.is_none());
+        let (css, message) = active_theme_css(&store, "harbor");
         assert!(css.is_empty());
         assert!(message.unwrap().contains("Midnight felt"));
 
         store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+            .import_theme("harbor.css", ":root { --accent: #3fa7d6; }")
             .unwrap();
-        let (css, message) = active_theme_css(&store, "ocean");
+        let (css, message) = active_theme_css(&store, "harbor");
         assert!(css.contains("#3fa7d6"));
         assert!(message.is_none());
     }
@@ -87,10 +89,10 @@ mod tests {
     fn reset_theme_goes_back_to_midnight_felt() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
-        let ocean = store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+        let harbor = store
+            .import_theme("harbor.css", ":root { --accent: #3fa7d6; }")
             .unwrap();
-        apply_theme(&store, &ocean.slug).unwrap();
+        apply_theme(&store, &harbor.slug).unwrap();
         reset_theme(&store).unwrap();
         assert_eq!(
             store.load_settings().unwrap().0.active_theme,

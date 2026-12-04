@@ -1,0 +1,26 @@
+/* @name Ocean  @author Hand, Knee & Foot */
+/* Built in. Deep navy and sea blue, layered over base.css like any theme. */
+:root {
+  --bg: #0d1b2a;
+  --bg-felt: radial-gradient(ellipse at 50% 0%, #1b3a57 0%, #11263a 45%, #0a1622 100%);
+  --bg-elevated: #14283b;
+  --bg-sunken: #0a1520;
+  --border: rgba(63, 167, 214, 0.2);
+  --border-strong: rgba(63, 167, 214, 0.5);
+
+  --text: #e8f1f7;
+  --text-muted: #9fb4c4;
+  --text-faint: #647d90;
+
+  --accent: #3fa7d6;
+  --accent-hover: #63bce3;
+  --accent-contrast: #04141d;
+  --accent-soft: rgba(63, 167, 214, 0.14);
+  --suit-black: #dbe6ee;
+
+  --book-dirty: #1f2f3d;
+  --book-special: #2f8f83;
+
+  --leader-glow: 0 0 0 1px var(--accent), 0 0 28px rgba(63, 167, 214, 0.35);
+  --focus-ring: 0 0 0 3px rgba(63, 167, 214, 0.55);
+}

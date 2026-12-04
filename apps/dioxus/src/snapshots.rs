@@ -67,12 +67,9 @@ fn write_snapshots() {
         .unwrap();
     store
         .import_theme(
-            "ocean.css",
-            "/* @name Ocean @author Kim */ :root { --bg: #0d1b2a; --bg-elevated: #14283b; \
-             --bg-felt: radial-gradient(ellipse at 50% 0%, #1d3b57 0%, #0d1b2a 70%); \
-             --accent: #3fa7d6; --accent-hover: #63bde4; --accent-contrast: #04121c; \
-             --border: rgba(63, 167, 214, 0.2); --border-strong: rgba(63, 167, 214, 0.5); \
-             --accent-soft: rgba(63, 167, 214, 0.14); }",
+            "harbor.css",
+            "/* @name Harbor @author Kim */ :root { --bg: #1b1d2a; --bg-elevated: #262a3b; \
+             --accent: #e07a5f; --accent-contrast: #1a0d08; }",
         )
         .unwrap();
 

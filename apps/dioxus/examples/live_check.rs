@@ -36,8 +36,9 @@ try {
     [...document.querySelectorAll('nav a')].find(a => a.textContent.trim() === 'Themes')?.click();
     await new Promise(r => setTimeout(r, 1500));
     out.previews = [...document.querySelectorAll('iframe.theme-preview')]
-        .map(f => f.contentDocument?.getElementById('theme')?.textContent ?? null);
-    [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Use')?.click();
+        .map(f => f.contentDocument?.getElementById('theme')?.textContent ?? null)
+        .map(css => css?.match(/@name (\w+)/)?.[1] ?? css);
+    [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Use').at(-1)?.click();
     await new Promise(r => setTimeout(r, 500));
     out.accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 } catch (e) {
@@ -57,8 +58,10 @@ fn Check() -> Element {
             let ok = result.contains(r#""home":"Hand, Knee & Foot""#)
                 && result.contains(r#""after_click":"New game""#)
                 && result.contains(r#""fonts":true"#)
-                && result.contains(r#""previews":["",":root { --accent: #3fa7d6; }"]"#)
-                && result.contains(r##""accent":"#3fa7d6""##)
+                && result.contains(
+                    r#""previews":["","Ocean","Daylight",":root { --accent: #e07a5f; }"]"#,
+                )
+                && result.contains(r##""accent":"#e07a5f""##)
                 && result.contains(r#""violations":[]"#);
             println!("LIVE_CHECK {} {result}", if ok { "ok" } else { "FAILED" });
             let _ = std::fs::remove_dir_all(data_dir());
@@ -81,7 +84,7 @@ fn main() {
     });
     let store = Store::open(data_dir()).expect("open a temp data folder");
     store
-        .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+        .import_theme("harbor.css", ":root { --accent: #e07a5f; }")
         .expect("add a theme to preview");
     let csp = CSP.replace(
         "script-src 'self' 'unsafe-inline'",

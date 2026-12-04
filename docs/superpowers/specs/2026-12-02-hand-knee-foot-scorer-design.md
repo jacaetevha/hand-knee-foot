@@ -290,7 +290,13 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   A partial theme is valid: missing tokens fall back to the base values. A theme that parses but
   looks bad (e.g. `--text` equal to `--bg`) can't be prevented, so Settings and the Themes screen
   always offer "Reset to Midnight felt", and the app can be started with `--reset-theme`.
-- Optional metadata header: `/* @name Ocean  @author Jason */`. Without it, the name comes from the
+- **Built-in themes (added 2026-12-04):** Midnight felt (the default; `base.css` itself), Ocean
+  (navy and sea blue) and Daylight (light: cream and navy; sets `--color-scheme: light`). Ocean and
+  Daylight are ordinary theme files in `shared/theme`, compiled into the core
+  (`theme::BUILTIN_THEMES`) and layered like an upload. Built-in slugs are reserved: an upload
+  named "Ocean" gets `ocean-2`, and an uploaded `themes/ocean.css` from before is moved to a free
+  slug when the store opens. Built-in themes can't be deleted.
+- Optional metadata header: `/* @name Harbor  @author Jason */`. Without it, the name comes from the
   filename.
 - **Upload:** a file picker (Dioxus desktop's `<input type="file">`, which uses `rfd`; the dialog
   plugin in Tauri) chooses a file, and the
@@ -309,7 +315,7 @@ struct Player { id: PlayerId, name: String, archived: bool, created_at }
   `textContent` (or the DOM), never by string concatenation into HTML. Relative URLs don't resolve
   inside `srcdoc`, so the CSS is inlined and the bundled fonts are referenced with `data:` URLs (or
   each app's asset protocol). Clicking a theme swaps the active `<style>` element immediately and
-  persists `active_theme` in settings. Custom themes can be deleted; Midnight felt cannot. The other
+  persists `active_theme` in settings. Custom themes can be deleted; built-in themes cannot. The other
   app can delete the active theme at any time, so a `ThemeError::NotFound` from `theme_css` means
   "fall back to Midnight felt".
 

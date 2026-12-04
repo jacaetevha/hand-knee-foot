@@ -17,7 +17,7 @@ pub fn Settings() -> Element {
         Ok(themes) => themes,
         Err(e) => {
             app.error(format!("Couldn't list themes: {e}"));
-            vec![hkf_core::theme::builtin_theme()]
+            hkf_core::theme::builtin_themes()
         }
     });
     let folder = app.store().root().to_path_buf();
@@ -97,11 +97,13 @@ mod tests {
     fn settings_show_the_theme_and_the_data_folder() {
         let (dir, store) = temp_store();
         store
-            .import_theme("ocean.css", ":root { --accent: #3fa7d6; }")
+            .import_theme("harbor.css", ":root { --accent: #3fa7d6; }")
             .unwrap();
         let html = render_route(&store, "/settings");
         assert!(html.contains(r#"value="midnight-felt" selected"#), "{html}");
-        assert!(html.contains(">ocean<"), "{html}");
+        for name in [">Ocean<", ">Daylight<", ">harbor<"] {
+            assert!(html.contains(name), "{name}: {html}");
+        }
         assert!(html.contains(&dir.path().display().to_string()), "{html}");
         assert!(html.contains("Open data folder"), "{html}");
         assert!(html.contains("--reset-theme"), "{html}");

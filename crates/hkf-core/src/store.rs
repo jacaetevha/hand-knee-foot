@@ -25,6 +25,8 @@ use crate::ids::PresetId;
 use crate::presets::builtin_presets;
 use crate::roster::Roster;
 use crate::rules::RuleSet;
+#[cfg(test)]
+use crate::theme::BUILTIN_THEMES;
 use crate::theme::{self, BUILTIN_THEME_SLUG, ThemeMeta};
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -178,7 +180,40 @@ impl Store {
         for dir in ["games", "presets", "themes", "quarantine"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        Ok(Self { root })
+        let store = Self { root };
+        store.move_aside_builtin_theme_names();
+        Ok(store)
+    }
+
+    /// An uploaded theme saved under a name that is now a built-in one (an
+    /// "ocean.css" from before Ocean was built in) gets a free name, so it
+    /// can still be used and deleted. Best effort: it stays put on error.
+    fn move_aside_builtin_theme_names(&self) {
+        for builtin in &theme::BUILTIN_THEMES {
+            let Ok(path) = self.theme_path(builtin.slug) else {
+                continue;
+            };
+            if !path.is_file() {
+                continue;
+            }
+            if let Ok(slug) = self.free_theme_slug(builtin.slug)
+                && let Ok(target) = self.theme_path(&slug)
+            {
+                let _ = fs::rename(&path, target);
+            }
+        }
+    }
+
+    /// `base`, or `base-2`, `base-3`…: the first that is neither built in nor
+    /// an uploaded theme.
+    fn free_theme_slug(&self, base: &str) -> Result<String, StoreError> {
+        let mut slug = base.to_string();
+        let mut n = 2;
+        while theme::builtin(&slug).is_some() || self.theme_path(&slug)?.exists() {
+            slug = format!("{base}-{n}");
+            n += 1;
+        }
+        Ok(slug)
     }
 
     /// The OS data folder.
@@ -520,7 +555,7 @@ impl Store {
         Ok(self.root.join("themes").join(format!("{slug}.css")))
     }
 
-    /// The built-in theme first, then uploaded themes by name.
+    /// The built-in themes first, then uploaded themes by name.
     pub fn list_themes(&self) -> Result<Vec<ThemeMeta>, StoreError> {
         let mut themes = Vec::new();
         for entry in fs::read_dir(self.root.join("themes"))? {
@@ -533,8 +568,9 @@ impl Store {
                 .and_then(|s| s.to_str())
                 .unwrap_or_default()
                 .to_string();
-            // The UI could neither use nor delete such a file.
-            if check_id(&slug).is_err() {
+            // The UI could neither use nor delete such a file; and a built-in
+            // slug always means the built-in theme.
+            if check_id(&slug).is_err() || theme::builtin(&slug).is_some() {
                 continue;
             }
             let bytes = match fs::read(&path) {
@@ -554,8 +590,9 @@ impl Store {
             });
         }
         themes.sort_by_key(|t| t.name.to_lowercase());
-        themes.insert(0, theme::builtin_theme());
-        Ok(themes)
+        let mut all = theme::builtin_themes();
+        all.extend(themes);
+        Ok(all)
     }
 
     /// Validate and copy an uploaded theme. The name comes from the `@name`
@@ -568,13 +605,7 @@ impl Store {
             .and_then(|s| s.to_str())
             .unwrap_or("theme");
         let name = name.unwrap_or_else(|| stem.to_string());
-        let base = theme::slugify(&name);
-        let mut slug = base.clone();
-        let mut n = 2;
-        while slug == BUILTIN_THEME_SLUG || self.theme_path(&slug)?.exists() {
-            slug = format!("{base}-{n}");
-            n += 1;
-        }
+        let slug = self.free_theme_slug(&theme::slugify(&name))?;
         atomic_write(&self.theme_path(&slug)?, css.as_bytes())?;
         Ok(ThemeMeta {
             slug,
@@ -584,10 +615,10 @@ impl Store {
         })
     }
 
-    /// CSS layered on top of the base stylesheet. Empty for the built-in theme.
+    /// CSS layered on top of the base stylesheet. Empty for Midnight felt.
     pub fn theme_css(&self, slug: &str) -> Result<String, StoreError> {
-        if slug == BUILTIN_THEME_SLUG {
-            return Ok(String::new());
+        if let Some(builtin) = theme::builtin(slug) {
+            return Ok(builtin.css.to_string());
         }
         let path = self.theme_path(slug)?;
         fs::read_to_string(&path).map_err(|e| match e.kind() {
@@ -596,9 +627,9 @@ impl Store {
         })
     }
 
-    /// Deleting the active theme switches back to the built-in theme.
+    /// Deleting the active theme switches back to Midnight felt.
     pub fn delete_theme(&self, slug: &str) -> Result<(), StoreError> {
-        if slug == BUILTIN_THEME_SLUG {
+        if theme::builtin(slug).is_some() {
             return Err(ThemeError::BuiltinReadOnly.into());
         }
         let path = self.theme_path(slug)?;
@@ -952,16 +983,19 @@ mod tests {
 
     use crate::error::ThemeError;
 
-    const OCEAN: &str = "/* @name Ocean  @author Kim */\n:root { --bg: #001122; }";
+    const HARBOR: &str = "/* @name Harbor  @author Kim */\n:root { --bg: #001122; }";
 
     #[test]
     fn import_list_and_read_themes() {
         let (_dir, store) = store();
-        let meta = store.import_theme("whatever.css", OCEAN).unwrap();
-        assert_eq!((meta.slug.as_str(), meta.name.as_str()), ("ocean", "Ocean"));
+        let meta = store.import_theme("whatever.css", HARBOR).unwrap();
+        assert_eq!(
+            (meta.slug.as_str(), meta.name.as_str()),
+            ("harbor", "Harbor")
+        );
         assert_eq!(meta.author.as_deref(), Some("Kim"));
-        let second = store.import_theme("again.css", OCEAN).unwrap();
-        assert_eq!(second.slug, "ocean-2");
+        let second = store.import_theme("again.css", HARBOR).unwrap();
+        assert_eq!(second.slug, "harbor-2");
         let plain = store.import_theme("Neon Glass.css", ":root{}").unwrap();
         assert_eq!(
             (plain.slug.as_str(), plain.name.as_str()),
@@ -970,10 +1004,46 @@ mod tests {
 
         let themes = store.list_themes().unwrap();
         let slugs: Vec<&str> = themes.iter().map(|t| t.slug.as_str()).collect();
-        assert_eq!(slugs[0], BUILTIN_THEME_SLUG);
-        assert_eq!(themes.len(), 4);
-        assert_eq!(store.theme_css("ocean").unwrap(), OCEAN);
+        assert_eq!(
+            slugs,
+            [
+                BUILTIN_THEME_SLUG,
+                "ocean",
+                "daylight",
+                "harbor",
+                "harbor-2",
+                "neon-glass"
+            ]
+        );
+        assert!(themes[..3].iter().all(|t| t.builtin));
+        assert_eq!(store.theme_css("harbor").unwrap(), HARBOR);
         assert_eq!(store.theme_css(BUILTIN_THEME_SLUG).unwrap(), "");
+        assert!(store.theme_css("ocean").unwrap().contains("@name Ocean"));
+    }
+
+    #[test]
+    fn built_in_theme_names_are_never_used_for_uploads() {
+        let (dir, store) = store();
+        let meta = store
+            .import_theme("x.css", "/* @name Ocean */ :root { --bg: #000; }")
+            .unwrap();
+        assert_eq!(
+            (meta.slug.as_str(), meta.name.as_str()),
+            ("ocean-2", "Ocean")
+        );
+        assert!(matches!(
+            store.delete_theme("daylight"),
+            Err(StoreError::Theme(ThemeError::BuiltinReadOnly))
+        ));
+
+        // An upload saved as ocean.css before Ocean was built in is moved
+        // to a free name when the store opens, so it stays usable.
+        let old = ":root { --bg: #123456; }";
+        fs::write(dir.path().join("themes/ocean.css"), old).unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert!(!dir.path().join("themes/ocean.css").exists());
+        assert_eq!(store.theme_css("ocean-3").unwrap(), old);
+        assert!(store.theme_css("ocean").unwrap().contains("@name Ocean"));
     }
 
     #[test]
@@ -986,13 +1056,13 @@ mod tests {
             err,
             StoreError::Theme(ThemeError::ForbiddenImport)
         ));
-        assert_eq!(store.list_themes().unwrap().len(), 1);
+        assert_eq!(store.list_themes().unwrap().len(), BUILTIN_THEMES.len());
     }
 
     #[test]
     fn deleting_the_active_theme_resets_to_the_builtin() {
         let (_dir, store) = store();
-        let meta = store.import_theme("ocean.css", OCEAN).unwrap();
+        let meta = store.import_theme("harbor.css", HARBOR).unwrap();
         store
             .save_settings(&Settings {
                 active_theme: meta.slug.clone(),
@@ -1008,7 +1078,7 @@ mod tests {
             Err(StoreError::Theme(ThemeError::BuiltinReadOnly))
         ));
         assert!(matches!(
-            store.theme_css("ocean"),
+            store.theme_css("harbor"),
             Err(StoreError::Theme(ThemeError::NotFound(_)))
         ));
         assert!(matches!(
@@ -1147,7 +1217,7 @@ mod tests {
     #[test]
     fn list_themes_skips_unusable_css_files() {
         let (dir, store) = store();
-        store.import_theme("ocean.css", OCEAN).unwrap();
+        store.import_theme("harbor.css", HARBOR).unwrap();
         fs::write(dir.path().join("themes/My Theme.css"), ":root{}").unwrap();
         fs::write(dir.path().join("themes/binary.css"), [0xff, 0xfe]).unwrap();
         let slugs: Vec<String> = store
@@ -1156,6 +1226,6 @@ mod tests {
             .into_iter()
             .map(|t| t.slug)
             .collect();
-        assert_eq!(slugs, [BUILTIN_THEME_SLUG, "ocean"]);
+        assert_eq!(slugs, [BUILTIN_THEME_SLUG, "ocean", "daylight", "harbor"]);
     }
 }
