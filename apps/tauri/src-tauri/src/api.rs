@@ -1,8 +1,11 @@
 //! The commands as plain functions of the state, so tests call them without a window.
 
 use chrono::Utc;
+use hkf_app::history::history_rows;
 use hkf_app::session::{GameSession, latest_in_progress};
+use hkf_app::stats::{rules_played, stats_rows};
 use hkf_core::cards::{CardCounts, CardValues, count_points as pile_points};
+use hkf_core::error::StoreError;
 use hkf_core::game::{Game, Team};
 use hkf_core::ids::{GameId, TeamId};
 use hkf_core::presets::builtin_presets;
@@ -11,10 +14,13 @@ use hkf_core::rules::RuleSet;
 use hkf_core::scoring::RoundEntry;
 use hkf_core::store::{Loaded, Revision};
 
-use crate::change::GameChange;
+use crate::change::{GameChange, RosterChange};
 use crate::error::CommandError;
 use crate::state::{AppState, lock};
-use crate::view::{self, GameView, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup};
+use crate::view::{
+    self, GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup,
+    StatsTable,
+};
 
 /// The roster, the active theme and the startup notices (given once).
 pub fn startup(state: &AppState) -> Result<Startup, CommandError> {
@@ -25,11 +31,11 @@ pub fn startup(state: &AppState) -> Result<Startup, CommandError> {
     })
 }
 
-/// The game to resume, with a notice for any game file set aside. Never
-/// fails: a listing error is a notice and nothing to resume.
-pub fn home(state: &AppState) -> Result<Home, CommandError> {
+/// Every saved game, with a notice for each file set aside and (once per run)
+/// for newer ones. Never fails: a listing error is a notice and no games.
+fn list_games(state: &AppState) -> (Vec<Game>, Vec<String>) {
     let mut notices = Vec::new();
-    let games: Vec<Game> = match state.store.list_games() {
+    let games = match state.store.list_games() {
         Ok(listing) => {
             for file in &listing.quarantined {
                 notices.push(format!(
@@ -53,6 +59,13 @@ pub fn home(state: &AppState) -> Result<Home, CommandError> {
             Vec::new()
         }
     };
+    (games, notices)
+}
+
+/// The game to resume, with a notice for any game file set aside. Never
+/// fails: a listing error is a notice and nothing to resume.
+pub fn home(state: &AppState) -> Result<Home, CommandError> {
+    let (games, notices) = list_games(state);
     let roster = lock(&state.roster).roster.clone();
     let resume = latest_in_progress(&games).map(|game| GameView::new(game, &roster));
     Ok(Home { resume, notices })
@@ -167,4 +180,41 @@ pub fn find_or_add_player(state: &AppState, name: String) -> Result<PlayerAdded,
         id,
         roster: roster.roster.clone(),
     })
+}
+
+pub fn history(state: &AppState) -> Result<HistoryList, CommandError> {
+    let (games, notices) = list_games(state);
+    let roster = lock(&state.roster).roster.clone();
+    Ok(HistoryList {
+        rows: history_rows(&games, &roster),
+        notices,
+    })
+}
+
+/// Already gone (another window deleted it) is the same outcome.
+pub fn delete_game(state: &AppState, id: GameId) -> Result<(), CommandError> {
+    match state.store.delete_game(id) {
+        Ok(()) | Err(StoreError::NotFound(_)) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn stats(state: &AppState, filter: Option<String>) -> Result<StatsTable, CommandError> {
+    let (games, notices) = list_games(state);
+    let roster = lock(&state.roster).roster.clone();
+    Ok(StatsTable {
+        rows: stats_rows(&games, &roster, filter.as_deref().filter(|f| !f.is_empty())),
+        rules_played: rules_played(&games),
+        notices,
+    })
+}
+
+/// Dioxus `AppState::change_roster`: through the shared session, which keeps
+/// a newer roster it reloaded even when the change is refused.
+pub fn change_roster(state: &AppState, change: RosterChange) -> Result<Roster, CommandError> {
+    let mut session = lock(&state.roster);
+    session
+        .change(&state.store, |r| change.apply(r, Utc::now()))
+        .map_err(CommandError::roster)?;
+    Ok(session.roster.clone())
 }

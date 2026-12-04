@@ -35,6 +35,10 @@ pub fn run() {
         commands::count_points,
         commands::roster,
         commands::find_or_add_player,
+        commands::history,
+        commands::delete_game,
+        commands::stats,
+        commands::change_roster,
     ]);
     #[cfg(feature = "live-check")]
     let builder = builder
@@ -52,6 +56,10 @@ pub fn run() {
             commands::count_points,
             commands::roster,
             commands::find_or_add_player,
+            commands::history,
+            commands::delete_game,
+            commands::stats,
+            commands::change_roster,
             live_check::live_check_report,
         ]);
     builder

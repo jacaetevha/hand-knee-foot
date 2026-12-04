@@ -1,8 +1,10 @@
-//! `GameChange`: the one mutation a game screen sends at a time (spec §13).
+//! One change at a time: to a game (`GameChange`) or to the roster (`RosterChange`).
 
 use chrono::{DateTime, Utc};
-use hkf_core::error::GameError;
+use hkf_core::error::{GameError, RosterError};
 use hkf_core::game::Game;
+use hkf_core::ids::PlayerId;
+use hkf_core::roster::Roster;
 use hkf_core::scoring::RoundEntry;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -31,6 +33,29 @@ impl GameChange {
             GameChange::RecordRound { entries } => game.record_round(entries, now),
             GameChange::EditRound { index, entries } => game.edit_round(index, entries, now),
             GameChange::Finish => game.finish(now),
+        }
+    }
+}
+
+/// One edit the Players screen makes (Dioxus `players.rs`).
+/// JSON: `{ "kind": "add", "name": "Jo" }`, `{ "kind": "rename", "id": "…", "name": "Jo" }`,
+/// `{ "kind": "set_archived", "id": "…", "archived": true }`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RosterChange {
+    Add { name: String },
+    Rename { id: PlayerId, name: String },
+    SetArchived { id: PlayerId, archived: bool },
+}
+
+impl RosterChange {
+    /// `Roster::add` (the id is dropped), `Roster::rename` or `Roster::set_archived`.
+    /// `&self`: `RosterSession::change` may call it again after reloading.
+    pub fn apply(&self, roster: &mut Roster, now: DateTime<Utc>) -> Result<(), RosterError> {
+        match self {
+            RosterChange::Add { name } => roster.add(name, now).map(|_| ()),
+            RosterChange::Rename { id, name } => roster.rename(*id, name),
+            RosterChange::SetArchived { id, archived } => roster.set_archived(*id, *archived),
         }
     }
 }

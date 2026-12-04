@@ -11,10 +11,12 @@ use hkf_core::store::{Loaded, Revision};
 use tauri::State;
 
 use crate::api;
-use crate::change::GameChange;
+use crate::change::{GameChange, RosterChange};
 use crate::error::CommandError;
 use crate::state::AppState;
-use crate::view::{GameView, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup};
+use crate::view::{
+    GameView, HistoryList, Home, NewTeam, PlayerAdded, Presets, RoundPreview, Startup, StatsTable,
+};
 
 #[tauri::command(async)]
 pub fn startup(state: State<'_, AppState>) -> Result<Startup, CommandError> {
@@ -93,4 +95,30 @@ pub fn find_or_add_player(
     name: String,
 ) -> Result<PlayerAdded, CommandError> {
     api::find_or_add_player(&state, name)
+}
+
+#[tauri::command(async)]
+pub fn history(state: State<'_, AppState>) -> Result<HistoryList, CommandError> {
+    api::history(&state)
+}
+
+#[tauri::command(async)]
+pub fn delete_game(state: State<'_, AppState>, id: GameId) -> Result<(), CommandError> {
+    api::delete_game(&state, id)
+}
+
+#[tauri::command(async)]
+pub fn stats(
+    state: State<'_, AppState>,
+    filter: Option<String>,
+) -> Result<StatsTable, CommandError> {
+    api::stats(&state, filter)
+}
+
+#[tauri::command(async)]
+pub fn change_roster(
+    state: State<'_, AppState>,
+    change: RosterChange,
+) -> Result<Roster, CommandError> {
+    api::change_roster(&state, change)
 }

@@ -1,7 +1,9 @@
 //! What the commands return: views the core computes, so the frontend
 //! never scores anything itself (spec §13).
 
+use hkf_app::history::HistoryRow;
 use hkf_app::session::{player_names, round_progress, team_label};
+use hkf_app::stats::StatsRow;
 use hkf_core::Points;
 use hkf_core::book::BookField;
 use hkf_core::error::ValidationIssue;
@@ -40,6 +42,22 @@ pub struct Home {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct Presets {
     pub presets: Vec<RuleSet>,
+    pub notices: Vec<String>,
+}
+
+/// History: every saved game, newest first (`hkf_app::history::history_rows`).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct HistoryList {
+    pub rows: Vec<HistoryRow>,
+    pub notices: Vec<String>,
+}
+
+/// Players & Stats: finished-game stats, optionally for one rule set.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+pub struct StatsTable {
+    pub rows: Vec<StatsRow>,
+    /// Rule-set names of finished games, for the filter (`rules_played`).
+    pub rules_played: Vec<String>,
     pub notices: Vec<String>,
 }
 
