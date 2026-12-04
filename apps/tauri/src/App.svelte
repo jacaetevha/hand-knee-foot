@@ -1,1 +1,44 @@
-<main class="page"><h1>Hand, Knee & Foot</h1></main>
+<!-- The shell around every screen (Dioxus `app.rs` `Shell`, without the part-2 nav). -->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Brand from "./components/Brand.svelte";
+  import NotFound from "./components/NotFound.svelte";
+  import Toasts from "./components/Toasts.svelte";
+  import { startApp } from "./lib/app.svelte";
+  import { href, router, startRouter } from "./lib/router.svelte";
+  import Home from "./screens/Home.svelte";
+  import NewGame from "./screens/NewGame.svelte";
+
+  onMount(() => {
+    const stop = startRouter();
+    void startApp();
+    return stop;
+  });
+
+  // Editing screens have their own Cancel, which asks before discarding;
+  // a link there would drop the edits in one click.
+  const editing = $derived(router.route.name === "score_round");
+</script>
+
+<div class="app">
+  <header class="topbar">
+    {#if editing}
+      <span class="brand"><Brand /></span>
+    {:else}
+      <a class="brand" href={href({ name: "home" })}><Brand /></a>
+    {/if}
+    <div class="spacer"></div>
+  </header>
+  <!-- Each route mounts fresh, so a game screen loads once per visit (spec §10). -->
+  {#key href(router.route)}
+    {@const route = router.route}
+    {#if route.name === "home"}
+      <Home />
+    {:else if route.name === "new_game"}
+      <NewGame />
+    {:else}
+      <NotFound />
+    {/if}
+  {/key}
+  <Toasts />
+</div>
