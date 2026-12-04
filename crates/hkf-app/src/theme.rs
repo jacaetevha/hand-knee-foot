@@ -1,4 +1,4 @@
-//! Loading and switching the active theme (spec §7), shared by both apps.
+//! Loading and switching the active theme (spec §7).
 
 use hkf_core::error::{StoreError, ThemeError};
 use hkf_core::store::Store;

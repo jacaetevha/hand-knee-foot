@@ -10,7 +10,6 @@ use crate::format;
 use crate::session::{round_progress, team_label};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct HistoryRow {
     pub id: GameId,
     /// The day the game started, in local time, e.g. "Dec 3, 2026".
@@ -24,7 +23,6 @@ pub struct HistoryRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct HistoryTeam {
     pub name: String,
     pub total: String,

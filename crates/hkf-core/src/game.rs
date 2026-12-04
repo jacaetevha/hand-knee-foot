@@ -14,7 +14,6 @@ use crate::validate::validate_round;
 
 /// A scoring unit. "Individuals" are teams of one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Team {
     pub id: TeamId,
     pub name: String,
@@ -37,13 +36,11 @@ pub fn default_team_name(player_names: &[&str]) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RoundRecord {
     pub entries: Vec<RoundEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GamePhase {
     /// A required round is next.
@@ -59,7 +56,6 @@ pub enum GamePhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Standing {
     pub team: TeamId,
     pub total: Points,
@@ -68,7 +64,6 @@ pub struct Standing {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Game {
     pub id: GameId,
     pub created_at: DateTime<Utc>,

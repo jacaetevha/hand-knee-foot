@@ -3,17 +3,12 @@ name = "hkf-app"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
-description = "UI-independent app logic shared by the Dioxus and Tauri apps"
+description = "UI-independent app logic for the Dioxus app"
 
 [dependencies]
 hkf-core = { path = "../hkf-core" }
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
-ts-rs = { version = "=12.0.1", optional = true, features = ["no-serde-warnings"] }
-
-[features]
-# Forwarded so the Tauri app can ask for bindings through hkf-app (spec §13).
-ts = ["hkf-core/ts", "dep:ts-rs"]
 
 [dev-dependencies]
 tempfile = "3"

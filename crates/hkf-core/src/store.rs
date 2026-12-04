@@ -1,4 +1,4 @@
-//! Persistence in the OS data folder, shared by both apps (spec §9).
+//! Persistence in the OS data folder (spec §9).
 //!
 //! ```text
 //! <data_dir>/settings.json, roster.json, presets/<id>.json, games/<id>.json,
@@ -46,7 +46,6 @@ struct Probe {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Settings {
     pub active_theme: String,
 }
@@ -63,7 +62,6 @@ impl Default for Settings {
 /// `Revision::absent()` = the file did not exist. Only meaningful within one
 /// running app; never persisted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(transparent)]
 pub struct Revision(Option<String>); // lowercase hex of the content hash (a string, so it survives JS)
 
@@ -84,7 +82,6 @@ impl Revision {
 /// A value together with the revision of the file it was loaded from.
 /// Pass the revision back when saving.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Loaded<T> {
     pub value: T,
     pub revision: Revision,
@@ -92,7 +89,6 @@ pub struct Loaded<T> {
 
 /// Result of scanning a folder of JSON files.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Listing<T> {
     pub items: Vec<T>,
     /// Unreadable files moved to `quarantine/`.
@@ -185,7 +181,7 @@ impl Store {
         Ok(Self { root })
     }
 
-    /// The OS data folder, shared by both apps.
+    /// The OS data folder.
     pub fn open_default() -> Result<Self, StoreError> {
         let dirs = ProjectDirs::from("", "", "HandKneeFoot").ok_or(StoreError::NoDataDir)?;
         Self::open(dirs.data_dir())

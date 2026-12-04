@@ -12,7 +12,6 @@ pub const BUILTIN_THEME_SLUG: &str = "midnight-felt";
 pub const BUILTIN_THEME_NAME: &str = "Midnight felt";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThemeMeta {
     pub slug: String,
     pub name: String,

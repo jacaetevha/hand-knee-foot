@@ -426,6 +426,11 @@ Still open:
      and the same screens as 2a.
    - **3b, the rest:** the same screens as 2b, plus CI for both apps.
 
+   **Update 2026-12-04:** Dioxus is the app going forward. The finished Tauri app is kept,
+   unchanged, on the `tauri` branch. On master, `apps/tauri`, the `ts` feature and its
+   bindings tests, and the Tauri CI job are gone; `hkf-app` stays as the Dioxus app's
+   UI-independent logic. §13 describes the Tauri app as it is on that branch.
+
 Each phase gets its own implementation plan.
 
 ## 12. Testing
@@ -444,7 +449,7 @@ Each phase gets its own implementation plan.
 - **UIs:** a manual smoke checklist per platform; a CI workflow (GitHub Actions) that builds both
   apps and runs all tests on macOS, Linux, and Windows.
 
-## 13. Tauri app design (phase 3)
+## 13. Tauri app design (phase 3; on the `tauri` branch)
 
 Decided when phase 3 started (2026-12-03), after both Dioxus plans shipped.
 

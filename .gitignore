@@ -1,7 +1,3 @@
 /target
 **/*.rs.bk
 .DS_Store
-/apps/tauri/node_modules
-/apps/tauri/dist
-/apps/tauri/src-tauri/target
-/apps/tauri/src-tauri/gen

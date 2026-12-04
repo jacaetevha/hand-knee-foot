@@ -7,7 +7,6 @@ use crate::error::RosterError;
 use crate::ids::PlayerId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Player {
     pub id: PlayerId,
     pub name: String,
@@ -17,7 +16,6 @@ pub struct Player {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Roster {
     pub players: Vec<Player>,
 }

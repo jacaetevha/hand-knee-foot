@@ -1,6 +1,6 @@
 /* @name Midnight felt  @author Hand, Knee & Foot */
 /*
- * The base theme, shared by both apps. It is always loaded first; a custom
+ * The base theme. It is always loaded first; a custom
  * theme is layered on top and only needs to override tokens on :root.
  * Components below use tokens only: no raw colors, fonts or radii.
  * Fonts are declared by each app (bundled, offline) as "Inter" and
