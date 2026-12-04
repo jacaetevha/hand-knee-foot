@@ -2,6 +2,7 @@
 
 import type { Pile } from "./bindings/Pile";
 import type { Rank } from "./bindings/Rank";
+import labels from "./labels.json";
 
 /** The ranks that can form a book, 4 to A (`Rank::ALL`). */
 export const RANKS: Rank[] = ["four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
@@ -24,8 +25,7 @@ export function rankLabel(rank: Rank): string {
   return RANK_LABELS[rank];
 }
 
-const PILE_LABELS: Record<Pile, string> = { hand: "Hand", knee: "Knee", foot: "Foot" };
-
+/** `hkf_app::rules_form::pile_label`, through the generated `labels.json`. */
 export function pileLabel(pile: Pile): string {
-  return PILE_LABELS[pile];
+  return labels.piles[pile];
 }

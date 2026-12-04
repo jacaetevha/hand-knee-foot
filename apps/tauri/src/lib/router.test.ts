@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { href, parseRoute, type Route } from "./router.svelte";
+import { NAV_LINKS, href, isEditing, parseRoute, type Route } from "./router.svelte";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -26,6 +26,13 @@ test("hrefs round-trip", () => {
     { name: "scoreboard", id: ID },
     { name: "score_round", id: ID, index: 3 },
     { name: "round_summary", id: ID, index: 0 },
+    { name: "history" },
+    { name: "players" },
+    { name: "rules" },
+    { name: "rule_editor", id: "builtin-hkf" },
+    { name: "rule_editor", id: ID },
+    { name: "themes" },
+    { name: "settings" },
     { name: "not_found", path: "/nope" },
   ];
   for (const r of routes) {
@@ -33,4 +40,42 @@ test("hrefs round-trip", () => {
   }
   expect(href({ name: "home" })).toBe("#/");
   expect(href({ name: "score_round", id: ID, index: 3 })).toBe(`#/game/${ID}/round/3`);
+});
+
+test("parses the section routes", () => {
+  expect(parseRoute("#/history")).toEqual({ name: "history" });
+  expect(parseRoute("#/players")).toEqual({ name: "players" });
+  expect(parseRoute("#/rules")).toEqual({ name: "rules" });
+  expect(parseRoute("#/themes")).toEqual({ name: "themes" });
+  expect(parseRoute("#/settings")).toEqual({ name: "settings" });
+  expect(parseRoute("#/rules/builtin-hkf")).toEqual({ name: "rule_editor", id: "builtin-hkf" });
+  expect(parseRoute(`#/rules/${ID}`)).toEqual({ name: "rule_editor", id: ID });
+  expect(parseRoute("#/rules/bad id!")).toEqual({ name: "not_found", path: "/rules/bad id!" });
+  expect(parseRoute("#/rules/")).toEqual({ name: "not_found", path: "/rules/" });
+});
+
+test("the nav covers every section and editing screens are marked", () => {
+  expect(NAV_LINKS.map((l) => l.label)).toEqual(["History", "Players & Stats", "Rules", "Themes", "Settings"]);
+  expect(NAV_LINKS.map((l) => href(l.route))).toEqual([
+    "#/history",
+    "#/players",
+    "#/rules",
+    "#/themes",
+    "#/settings",
+  ]);
+  const routes: Route[] = [
+    { name: "home" },
+    { name: "new_game" },
+    { name: "scoreboard", id: ID },
+    { name: "score_round", id: ID, index: 0 },
+    { name: "round_summary", id: ID, index: 0 },
+    { name: "history" },
+    { name: "players" },
+    { name: "rules" },
+    { name: "rule_editor", id: ID },
+    { name: "themes" },
+    { name: "settings" },
+    { name: "not_found", path: "/x" },
+  ];
+  expect(routes.filter(isEditing).map((r) => r.name)).toEqual(["score_round", "rule_editor"]);
 });

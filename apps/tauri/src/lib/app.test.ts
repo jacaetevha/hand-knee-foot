@@ -1,7 +1,7 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test } from "vitest";
-import { makeRoster, mockBackend } from "../test/fixtures";
-import { app, startApp } from "./app.svelte";
+import { OCEAN, commandError, makeRoster, mockBackend } from "../test/fixtures";
+import { app, changeRoster, startApp, switchTheme } from "./app.svelte";
 import { toasts } from "./toasts.svelte";
 
 afterEach(() => {
@@ -27,4 +27,49 @@ test("startup applies the theme as text and shows notices", async () => {
   expect(app.activeTheme).toBe("ocean");
   expect(app.ready).toBe(true);
   expect(toasts.list.map((t) => [t.message, t.error])).toEqual([["x", true]]);
+});
+
+test("changeRoster saves through the backend; a refusal refreshes the roster", async () => {
+  const withJo = makeRoster(["Ann", "Jo"]);
+  const reloaded = makeRoster(["Ann", "Jo", "Kim"]);
+  let refuse = false;
+  let rosterCalls = 0;
+  mockBackend({
+    change_roster: () => {
+      if (refuse) throw commandError("roster", "there is already a player named ann");
+      return withJo;
+    },
+    roster: () => {
+      rosterCalls++;
+      return reloaded;
+    },
+  });
+
+  expect(await changeRoster({ kind: "add", name: "Jo" })).toBe(true);
+  expect(app.roster).toEqual(withJo);
+  expect(toasts.list).toEqual([]);
+
+  refuse = true;
+  expect(await changeRoster({ kind: "add", name: "ann" })).toBe(false);
+  expect(toasts.list.map((t) => [t.message, t.error])).toEqual([["there is already a player named ann", true]]);
+  expect(rosterCalls).toBe(1);
+  expect(app.roster).toEqual(reloaded);
+});
+
+test("switchTheme applies the CSS; a failure keeps the theme", async () => {
+  mockBackend({
+    switch_theme: ({ slug }: { slug: string }) => {
+      if (slug === "ocean") return { slug: "ocean", css: OCEAN.css };
+      throw commandError("theme", `theme \`${slug}\` not found`);
+    },
+  });
+
+  expect(await switchTheme("ocean")).toBe(true);
+  expect(app.activeTheme).toBe("ocean");
+  expect(document.getElementById("active-theme")?.textContent).toBe(OCEAN.css);
+
+  expect(await switchTheme("gone")).toBe(false);
+  expect(toasts.list.map((t) => [t.message, t.error])).toEqual([["Couldn't switch theme: theme `gone` not found", true]]);
+  expect(app.activeTheme).toBe("ocean");
+  expect(document.getElementById("active-theme")?.textContent).toBe(OCEAN.css);
 });

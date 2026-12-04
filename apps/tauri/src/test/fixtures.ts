@@ -11,12 +11,32 @@ import type { GameView } from "../lib/bindings/GameView";
 import type { Roster } from "../lib/bindings/Roster";
 import type { RoundRecord } from "../lib/bindings/RoundRecord";
 import type { RuleSet } from "../lib/bindings/RuleSet";
+import type { ThemeCard } from "../lib/bindings/ThemeCard";
 
 const [hf, hkf] = presets as unknown as RuleSet[];
 /** Hand & Foot. */
 export const HF: RuleSet = hf;
 /** Hand, Knee & Foot. */
 export const HKF: RuleSet = hkf;
+
+export const PRESET_ID = "33333333-3333-4333-8333-333333333333";
+
+/** A custom (editable) copy of Hand, Knee & Foot with id `PRESET_ID`. */
+export function customRules(name = "House rules"): RuleSet {
+  return { ...structuredClone(HKF), id: PRESET_ID, builtin: false, name };
+}
+
+/** The built-in theme (its CSS is the base, so `""`). */
+export const MIDNIGHT: ThemeCard = {
+  meta: { slug: "midnight-felt", name: "Midnight felt", author: null, builtin: true },
+  css: "",
+};
+
+/** An uploaded theme. */
+export const OCEAN: ThemeCard = {
+  meta: { slug: "ocean", name: "Ocean", author: "Kim", builtin: false },
+  css: "/* @name Ocean @author Kim */ :root { --accent: #3fa7d6; }",
+};
 
 const CREATED = "2026-12-01T19:00:00Z";
 
