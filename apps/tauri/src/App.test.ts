@@ -2,7 +2,17 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
 import { toasts } from "./lib/toasts.svelte";
-import { GAME_ID, HF, MIDNIGHT, makeGame, makeRoster, makeView, mockBackend } from "./test/fixtures";
+import {
+  GAME_ID,
+  HF,
+  MIDNIGHT,
+  PRESET_ID,
+  customRules,
+  makeGame,
+  makeRoster,
+  makeView,
+  mockBackend,
+} from "./test/fixtures";
 import type { Game } from "./lib/bindings/Game";
 import App from "./App.svelte";
 
@@ -94,5 +104,20 @@ test("the current section's link is marked", async () => {
   const { container } = render(App);
   const active = [...container.querySelectorAll("nav.topnav a.active")];
   expect(active.map((a) => a.textContent)).toEqual(["Settings"]);
+  await waitFor(() => expect(document.getElementById("active-theme")).not.toBeNull());
+});
+
+test("the rule editor hides the nav", async () => {
+  location.hash = `#/rules/${PRESET_ID}`;
+  mockBackend({
+    startup: startup(),
+    load_preset: () => ({ value: customRules(), revision: "r1" }),
+    check_rules: () => [],
+  });
+  const { container } = render(App);
+  await screen.findByRole("heading", { level: 1, name: "Edit rules" });
+  expect(container.querySelector("span.brand")?.textContent).toContain("Hand, Knee & Foot");
+  expect(container.querySelector("a.brand")).toBeNull();
+  expect(container.querySelector("nav.topnav")).toBeNull();
   await waitFor(() => expect(document.getElementById("active-theme")).not.toBeNull());
 });

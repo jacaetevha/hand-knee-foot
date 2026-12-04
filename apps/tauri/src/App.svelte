@@ -11,6 +11,8 @@
   import NewGame from "./screens/NewGame.svelte";
   import Players from "./screens/Players.svelte";
   import RoundSummary from "./screens/RoundSummary.svelte";
+  import RuleEditor from "./screens/RuleEditor.svelte";
+  import Rules from "./screens/Rules.svelte";
   import ScoreRound from "./screens/ScoreRound.svelte";
   import Scoreboard from "./screens/Scoreboard.svelte";
 
@@ -58,6 +60,10 @@
       <History />
     {:else if route.name === "players"}
       <Players />
+    {:else if route.name === "rules"}
+      <Rules />
+    {:else if route.name === "rule_editor"}
+      <RuleEditor id={route.id} />
     {:else}
       <NotFound />
     {/if}
