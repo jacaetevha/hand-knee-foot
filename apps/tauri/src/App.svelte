@@ -9,6 +9,7 @@
   import Home from "./screens/Home.svelte";
   import NewGame from "./screens/NewGame.svelte";
   import RoundSummary from "./screens/RoundSummary.svelte";
+  import ScoreRound from "./screens/ScoreRound.svelte";
   import Scoreboard from "./screens/Scoreboard.svelte";
 
   onMount(() => {
@@ -40,6 +41,8 @@
       <NewGame />
     {:else if route.name === "scoreboard"}
       <Scoreboard id={route.id} />
+    {:else if route.name === "score_round"}
+      <ScoreRound id={route.id} index={route.index} />
     {:else if route.name === "round_summary"}
       <RoundSummary id={route.id} index={route.index} />
     {:else}

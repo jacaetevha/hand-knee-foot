@@ -2,7 +2,8 @@ import { clearMocks } from "@tauri-apps/api/mocks";
 import { render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
 import { toasts } from "./lib/toasts.svelte";
-import { makeRoster, mockBackend } from "./test/fixtures";
+import { GAME_ID, HF, makeGame, makeRoster, makeView, mockBackend } from "./test/fixtures";
+import type { Game } from "./lib/bindings/Game";
 import App from "./App.svelte";
 
 afterEach(() => {
@@ -36,4 +37,39 @@ test("the brand links home and startup notices become toasts", async () => {
   await waitFor(() =>
     expect(container.querySelector(".toast.error")?.textContent).toContain("A saved game was unreadable."),
   );
+});
+
+test("editing screens hide the brand link", async () => {
+  const game = makeGame(HF);
+  location.hash = `#/game/${GAME_ID}/round/0`;
+  mockBackend({
+    startup: startup(),
+    load_game: () => ({ value: game, revision: "r1" }),
+    game_view: (args: { game: Game }) => makeView(args.game),
+    preview_round: ({ entries }: { entries: unknown[] }) => ({
+      teams: entries.map(() => ({
+        score: {
+          books: [],
+          books_total: 0,
+          other_table_points: 0,
+          red_threes: 0,
+          went_down_first_bonus: 0,
+          going_out_bonus: 0,
+          held_penalty: 0,
+          total: 0,
+        },
+        books: [],
+      })),
+      issues: [],
+    }),
+  });
+  const { container } = render(App);
+  await screen.findByRole("heading", { level: 1, name: "Score round 1" });
+  expect(container.querySelector("span.brand")?.textContent).toContain("Hand, Knee & Foot");
+  expect(container.querySelector("a.brand")).toBeNull();
+
+  location.hash = `#/game/${GAME_ID}`;
+  await screen.findByRole("heading", { level: 1, name: "Hand & Foot" });
+  expect(container.querySelector("a.brand")?.getAttribute("href")).toBe("#/");
+  expect(container.querySelector("span.brand")).toBeNull();
 });
