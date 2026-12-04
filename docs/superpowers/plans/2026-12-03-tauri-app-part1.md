@@ -6,7 +6,7 @@
 
 **Architecture:** The UI-independent Rust that the Dioxus app grew (`format`, `history`, `stats`, `players`, `session`, plus the theme helpers) moves into a new crate `crates/hkf-app`; Dioxus re-exports it and keeps its paths. `hkf-core` (and `hkf-app`) gain a `ts` feature that derives `ts_rs::TS`, so the TypeScript types are generated, committed, and checked for staleness. `apps/tauri/src-tauri` (crate `hkf-tauri`) is a thin command layer: plain functions of `(&AppState, args)` in `api.rs`, wrapped by `#[tauri::command]`s in `commands.rs`, every one returning `Result<T, CommandError>` (`{ kind, message, details }`). The frontend (`apps/tauri/src`) is Svelte 5 (runes) + TypeScript 6 + Vite 8 with a tiny hash router; it holds each game and its revision, sends one `GameChange` at a time, and never scores anything itself (`preview_round`, `count_points` and `game_view` do). Screens copy the Dioxus markup, class names and wording, so `shared/theme/base.css` styles both apps identically.
 
-**Tech Stack:** Rust 2024; Tauri 2.13.0 + tauri-build 2.8.0 (MSRV 1.92); ts-rs 12.0.1; Svelte 5.60.1, @sveltejs/vite-plugin-svelte 7.3.3, Vite 8.4.1, TypeScript 6.0.3, svelte-check 4.7.9, @tsconfig/svelte 5.0.9; Vitest 5.1.2, jsdom 31.0.1, @testing-library/svelte 5.4.2; @tauri-apps/api and @tauri-apps/cli 2.13.0. Node ≥ 22.12 with npm.
+**Tech Stack:** Rust 2024; Tauri 2.13.0 + tauri-build 2.8.0 (MSRV 1.92); ts-rs 12.0.1; Svelte 5.60.1, @sveltejs/vite-plugin-svelte 7.3.3, Vite 8.4.1, TypeScript 6.0.3, svelte-check 4.7.9, @tsconfig/svelte 5.0.9; Vitest 5.1.2, jsdom 31.0.1, @testing-library/svelte 5.4.2; @tauri-apps/api and @tauri-apps/cli 2.13.0. Node ≥ 22.22.2 (or ≥ 24.15) with npm.
 
 **Spec:** `docs/superpowers/specs/2026-12-02-hand-knee-foot-scorer-design.md` (§2, §4, §5, §7, §8.1–§8.5, §9, §10, §11, **§13**). The behavioural and visual reference is the Dioxus app: `apps/dioxus/src` (part 1 screens). Part 3b (History, Players & Stats, Rules, Themes, Settings, CI for both apps) gets its own plan.
 
@@ -16,7 +16,7 @@
 
 - Work on the plan's branch: `git switch phase3a-tauri` (it exists; it holds this plan). Check with `git branch --show-current`.
 - **Linux** needs the webview libraries the Dioxus app already needs: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libxdo-dev`. If the Tauri build asks for more, Tauri's documented list is `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`. macOS and Windows need nothing extra.
-- **Node.js 22.12 or newer** with npm (Vite 8 and Vitest 5 refuse older ones). All frontend commands run in `apps/tauri`.
+- **Node.js 22.22.2 or newer** (24.x from 24.15) with npm: jsdom 31.0.1 needs `^22.22.2 || ^24.15.0 || >=26` (Vite 8 and Vitest 5 need less). All frontend commands run in `apps/tauri`.
 - **This plan gives signatures, shapes and behaviour, not finished code.** Where a file mirrors a Dioxus file, the Dioxus file is the reference: same markup structure, same class names, same user-visible wording, character for character (including `…`, `“ ”`, `＋`, `−`, `✕`). Where this plan quotes wording, it is copied from the Dioxus source.
 - **Tests first.** Each task names its tests and what they assert. Write them, watch them fail, then implement.
 - Stage files **by explicit path** as each Commit step shows. Never `git add -A` or `git add .`. Every commit message ends with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; the Commit steps use a second `-m` for that.
@@ -47,6 +47,9 @@
 - **`tests/common/mod.rs` needs `#![allow(dead_code)]`**: each integration-test file compiles it separately and uses only some helpers, and clippy runs with `-D warnings`.
 - **@testing-library/svelte needs its Vite plugin** (`svelteTesting()` from `@testing-library/svelte/vite`) for automatic cleanup between tests and for Svelte's browser build under Vitest; without it, the second test in a file sees the first test's DOM. Import `defineConfig` from `vitest/config` so the `test` key type-checks.
 - **`mockIPC` handlers that throw make `invoke` reject with exactly the thrown value**, so tests throw `CommandError` objects. Call `clearMocks()` after each test.
+- **No `@testing-library/jest-dom`, and no other added dependency.** Assert on DOM properties: `(button as HTMLButtonElement).disabled`, `el.textContent`, `el.classList.contains(...)`, `el.getAttribute("href")`, `screen.queryByText(...) === null`.
+- **Every command a test triggers must be answered by its `mockBackend`.** Unknown commands throw, and an unhandled rejection fails the Vitest run even when the assertions passed. Each test below lists the commands its mock must answer; a test that must *not* trigger a command (e.g. `preview_round` on the "can't be scored" page) leaves it out on purpose.
+- **Pass `$state.snapshot(x)` (not the proxy) to every `api.*` call** that takes state (games, entries, drafts, counts), so the arguments that cross IPC, and that mocked-argument assertions see, are plain values.
 - **TypeScript 7.0.2 is the newest, but svelte-check 4.7.9 accepts only TS ^5 or ^6**, so TypeScript is pinned to 6.0.3.
 - **Svelte 5 runes outside components need `.svelte.ts` files** (`router.svelte.ts`, `toasts.svelte.ts`, `app.svelte.ts`, `game.svelte.ts`). `$state` works on class fields. Don't use TypeScript `enum`s in `.svelte` files.
 - **Tauri turns camelCase argument keys into snake_case parameter names.** Every command argument here is one word (`id`, `game`, `revision`, `change`, `rules`, `teams`, `entries`, `values`, `piles`, `name`), so the JS keys and Rust names match.
@@ -67,7 +70,7 @@ apps/tauri/
   package.json package-lock.json index.html vite.config.ts tsconfig.json app-icon.svg
   src/
     main.ts fonts.css App.svelte App.test.ts
-    lib/        api.ts format.ts cards.ts counter.ts inputs.ts players.ts setup.ts roundDraft.ts
+    lib/        api.ts format.ts cards.ts counter.ts inputs.ts players.ts setup.svelte.ts roundDraft.ts
                 router.svelte.ts toasts.svelte.ts app.svelte.ts game.svelte.ts (+ *.test.ts)
     lib/bindings/*.ts                        generated by hkf-tauri tests/bindings.rs, committed
     components/ Stepper PointsInput CountedPoints PlayerPicker ConflictDialog ConflictResolver
@@ -79,6 +82,7 @@ apps/tauri/
     src/  main.rs lib.rs data.rs state.rs error.rs view.rs change.rs api.rs commands.rs live_check.rs
     tests/ common/mod.rs data.rs config.rs startup.rs games.rs scoring.rs roster.rs errors.rs bindings.rs
 README.md, docs/smoke-test.md                + the Tauri app
+.gitattributes                               LF for the generated bindings and presets fixture
 ```
 
 ## Batches
@@ -303,7 +307,7 @@ exclude = ["apps/tauri/src-tauri"]
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": "^22.22.2 || ^24.15.0 || >=26" },
   "scripts": {
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -729,7 +733,7 @@ impl AppState {
 10. `a_game_needs_two_teams`: one `NewTeam` → `kind: game`, message `a game needs at least two teams`.
 11. `rule_problems_come_back_by_field`: rules with `name = ""` → `kind: rules`, details `rules: [{ field: Name, message: "the rule set needs a name" }]`.
 12. `a_missing_game_is_not_found`: `load_game(GameId::new())` → `kind: not_found`, message ends with `.json not found`.
-13. `rounds_are_recorded_edited_and_the_game_finished`: `RecordRound(blank)` → 1 round; `EditRound { index: 0 }` with a clean King for team 2 → `game_view` totals `[0, 570]`; `Finish` → `finished`, phase `Finished`, `winners == [team 2]`. Each step passes the previous result's value and revision.
+13. `rounds_are_recorded_edited_and_the_game_finished`: `started(hand_and_foot())`; `RecordRound(blank)` → 1 round; `EditRound { index: 0 }` with a clean King for team 2 → `game_view` totals `[0, 570]`; `Finish` → `finished`, phase `Finished`, `winners == [team 2]`. Each step passes the previous result's value and revision.
 14. `an_invalid_round_lists_its_issues`: H&F, team 1 has a Wild book → `kind: validation`, message `the round has 1 problem(s)`, details `issues` with one issue, `field: Book { index: 0 }`, team 1. Nothing saved (`load_game` still has 0 rounds).
 15. `a_game_without_rounds_cant_be_finished`: `Finish` → `kind: game`, message `record at least one round before finishing`.
 16. `a_stale_copy_is_a_conflict_that_carries_ours`: load two copies; record a round with copy A; record with copy B → `kind: conflict`, message `This game was changed somewhere else.`, details `pending` has 1 round; `overwrite_game(pending)` → `load_game` equals the overwrite's result.
@@ -739,7 +743,7 @@ impl AppState {
 `tests/scoring.rs`:
 19. `previews_score_and_validate_like_the_core`: H&F, team 1 a clean 8 and `held_points: 30` → `teams[0].score.total == 540`, `issues` empty, `books[0].kind == Some(Clean)`.
 20. `previews_say_what_is_wrong_with_a_book`: H&F; a dirty King with 3 twos and 1 joker → `fix: Some(Wilds)`, `error: "a book may contain at most 3 wild cards"`, `kind: None`; a Wild book → `fix: Some(Face)`, `error: "these rules have no wild-card book"`, and `issues` has an issue for each.
-21. `previews_want_one_entry_per_team`: two team ids, one entry → an issue with `team: None`.
+21. `previews_want_one_entry_per_team`: two team ids, an entry for the first only → `issues` contains `ValidationIssue { team: Some(<second team>), field: Field::Entries, message: "this team has no entry" }` (`validate_round` never reports `team: None` for a missing entry).
 22. `counting_adds_piles_and_never_goes_negative`: default values, piles `[{ jokers: 1, aces: 2 }, { four_to_seven: 3, black_threes: 1 }]` → 110; `[]` → 0; `joker: -50` with 2 jokers → 0. (Same cases as Dioxus `model/counter.rs`.)
 
 `tests/roster.rs`:
@@ -807,6 +811,7 @@ Spec §13: bindings in `apps/tauri/src/lib/bindings/`, committed; a check fails 
 
 **Files:**
 - Create: `apps/tauri/src-tauri/tests/bindings.rs`
+- Create: `.gitattributes`
 - Create (generated): `apps/tauri/src/lib/bindings/*.ts`, `apps/tauri/src/test/presets.json`
 
 - [ ] **Step 1: Write `tests/bindings.rs`**
@@ -817,7 +822,18 @@ Spec §13: bindings in `apps/tauri/src/lib/bindings/`, committed; a check fails 
 - `bindings_use_numbers_not_bigint`: no freshly exported file contains `bigint`.
 - `presets_fixture_is_up_to_date`: `serde_json::to_string_pretty(&builtin_presets())` + `"\n"` against `../src/test/presets.json`, with the same `HKF_WRITE_BINDINGS` rewrite and the same kind of message.
 
-- [ ] **Step 2: Generate, then check**
+- [ ] **Step 2: Line endings**
+
+Create `.gitattributes` at the repository root, exactly:
+
+```
+# Generated files compared byte for byte by apps/tauri/src-tauri/tests/bindings.rs:
+# keep LF on every platform (Windows checkouts would otherwise get CRLF).
+apps/tauri/src/lib/bindings/*.ts text eol=lf
+apps/tauri/src/test/presets.json text eol=lf
+```
+
+- [ ] **Step 3: Generate, then check**
 
 Run: `HKF_WRITE_BINDINGS=1 cargo test --manifest-path apps/tauri/src-tauri/Cargo.toml --test bindings`
 Expected: 3 passed; `apps/tauri/src/lib/bindings/` holds about 50 `.ts` files (`Game.ts`, `GameView.ts`, `CommandError.ts`, …), each starting `// This file was generated by [ts-rs]`, and `apps/tauri/src/test/presets.json` exists.
@@ -828,15 +844,15 @@ Expected: all pass, 33 in total across the test binaries it runs.
 Run (in `apps/tauri`): `npm run check`
 Expected: `0 ERRORS 0 WARNINGS` (the generated files type-check).
 
-- [ ] **Step 3: Format and lint**
+- [ ] **Step 4: Format and lint**
 
 Run: `cargo fmt --manifest-path apps/tauri/src-tauri/Cargo.toml --all --check && cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --all-targets --locked -- -D warnings`
 Expected: exit 0.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
-git add apps/tauri/src-tauri/tests/bindings.rs apps/tauri/src/lib/bindings apps/tauri/src/test/presets.json
+git add .gitattributes apps/tauri/src-tauri/tests/bindings.rs apps/tauri/src/lib/bindings apps/tauri/src/test/presets.json
 git commit -m "feat(tauri): generated TypeScript bindings with a staleness check" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -845,7 +861,7 @@ git commit -m "feat(tauri): generated TypeScript bindings with a staleness check
 The TypeScript twins of the Dioxus form-state helpers (spec §13: `round_draft`, `setup` and `counter` stay in Dioxus; the Svelte app has its own equivalents and sends the result to the same core functions), plus the app-wide state. Types come only from `lib/bindings`. Each module's tests mirror the Dioxus tests named.
 
 **Files (all under `apps/tauri/src`):**
-- Create: `lib/api.ts`, `lib/format.ts`, `lib/cards.ts`, `lib/counter.ts`, `lib/inputs.ts`, `lib/players.ts`, `lib/setup.ts`, `lib/roundDraft.ts`, `lib/router.svelte.ts`, `lib/toasts.svelte.ts`, `lib/app.svelte.ts`, `lib/game.svelte.ts`
+- Create: `lib/api.ts`, `lib/format.ts`, `lib/cards.ts`, `lib/counter.ts`, `lib/inputs.ts`, `lib/players.ts`, `lib/setup.svelte.ts`, `lib/roundDraft.ts`, `lib/router.svelte.ts`, `lib/toasts.svelte.ts`, `lib/app.svelte.ts`, `lib/game.svelte.ts`
 - Create tests: `lib/api.test.ts`, `lib/format.test.ts`, `lib/cards.test.ts`, `lib/counter.test.ts`, `lib/players.test.ts`, `lib/setup.test.ts`, `lib/roundDraft.test.ts`, `lib/router.test.ts`, `lib/toasts.test.ts`, `lib/app.test.ts`, `lib/game.test.ts`
 - Create: `test/fixtures.ts`
 
@@ -899,7 +915,7 @@ That is 32 tests.
 - `lib/counter.ts`: `CATEGORIES: { key: keyof CardCounts; label: string; value(values: CardValues): number }[]` (Dioxus `CardCategory`), `emptyCounts(): CardCounts`.
 - `lib/inputs.ts`: `parsePoints(text: string): number` = Dioxus `components/inputs.rs` `parse_points` (digits only; blank → 0; too big → 4294967295).
 - `lib/players.ts`: `activePlayers(roster)`, `searchPlayers(roster, query)`, `findActiveByName(roster, name)`, `playerName(roster, id)`: same rules as `hkf_core::roster` (trim, lower-case, `includes`, archived excluded).
-- `lib/setup.ts`: `LAYOUTS`, `MAX_TEAMS = 6`, `MAX_PER_TEAM = 3`, and `class NewGameDraft` with the fields and methods of Dioxus `model/setup.rs` (`preset: PresetId | null`, `teams: { key: number; name: string; seats: (PlayerId | null)[] }[]`, `layout()`, `individuals()`, `addTeam()`, `removeTeam(i)`, `setSeats(i, n)`, `setLayout(t, p)`, `seat(t, s, player)`, `seated(): Set<PlayerId>`, `problems(): string[]`, `teamName(i, roster)`, `buildTeams(roster): NewTeam[] | string`). Default names join with `" & "` and blank teams are `Team N`, as in Dioxus. Mutating methods; screens keep the draft in `$state`.
+- `lib/setup.svelte.ts` (a `.svelte.ts` file: a plain class instance put in `$state` is **not** reactive in Svelte 5, so the class declares its own reactive fields, as `GameHandle` does): `LAYOUTS`, `MAX_TEAMS = 6`, `MAX_PER_TEAM = 3`, `type TeamDraft = { key: number; name: string; seats: (PlayerId | null)[] }`, and `class NewGameDraft` with the fields and methods of Dioxus `model/setup.rs`: `preset = $state<PresetId | null>(null)`, `teams = $state<TeamDraft[]>([])`, a private non-reactive `nextKey` counter, `layout()`, `individuals()`, `addTeam()`, `removeTeam(i)`, `setSeats(i, n)`, `setLayout(t, p)`, `seat(t, s, player)`, `seated(): Set<PlayerId>`, `problems(): string[]`, `teamName(i, roster)`, `buildTeams(roster): NewTeam[] | string`). Default names join with `" & "` and blank teams are `Team N`, as in Dioxus. Methods mutate `this.preset` / `this.teams` (deep `$state` proxies, so `this.teams[i].name = …` and `push` are tracked); screens hold the draft as a plain `const draft = new NewGameDraft(2, 2)`, not wrapped in another `$state`. `setup.test.ts` imports from `./setup.svelte` and runs the class outside a component, which works.
 - `lib/roundDraft.ts`: pure functions over `RoundEntry[]` (each returns a new array): `newDraft(teams)`, `fromEntries(teams, existing)`, `editEntry(entries, team, change: (e) => RoundEntry)`, `addBook(rules, entries, team, face)`, `removeBook(entries, team, index)`, `setWentOut(entries, team, on)`, `setWentDownFirst(entries, team, on)`; and `issuesFor(issues, team)`, `bookIssue(issues, index): string | null`, `roundChange(game, index, entries): GameChange`. Same rules as `model/round_draft.rs`.
 - `lib/router.svelte.ts`: `type Route = { name: "home" } | { name: "new_game" } | { name: "scoreboard"; id: GameId } | { name: "score_round"; id: GameId; index: number } | { name: "round_summary"; id: GameId; index: number } | { name: "not_found"; path: string }`; `parseRoute(hash)`, `href(route)` (`#/`, `#/new`, `#/game/<id>`, `#/game/<id>/round/<i>`, `#/game/<id>/summary/<i>`), `router = $state({ route })`, `navigate(route)` (sets `router.route` at once and `location.hash`), `startRouter(): () => void` (listens to `hashchange`). Ids must be lower- or upper-case UUIDs; indexes `^\d+$`.
 - `lib/toasts.svelte.ts`: Dioxus `state.rs` toasts: `toasts = $state({ list: [] as Toast[] })`, `info(message)` (gone after `INFO_TOAST_MS = 4000`), `error(message)` (stays), `dismiss(id)`; keep the newest 4.
@@ -941,7 +957,7 @@ Expected: `0 ERRORS 0 WARNINGS`.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add apps/tauri/src/lib/api.ts apps/tauri/src/lib/format.ts apps/tauri/src/lib/cards.ts apps/tauri/src/lib/counter.ts apps/tauri/src/lib/inputs.ts apps/tauri/src/lib/players.ts apps/tauri/src/lib/setup.ts apps/tauri/src/lib/roundDraft.ts apps/tauri/src/lib/router.svelte.ts apps/tauri/src/lib/toasts.svelte.ts apps/tauri/src/lib/app.svelte.ts apps/tauri/src/lib/game.svelte.ts apps/tauri/src/lib/*.test.ts apps/tauri/src/test/fixtures.ts
+git add apps/tauri/src/lib/api.ts apps/tauri/src/lib/format.ts apps/tauri/src/lib/cards.ts apps/tauri/src/lib/counter.ts apps/tauri/src/lib/inputs.ts apps/tauri/src/lib/players.ts apps/tauri/src/lib/setup.svelte.ts apps/tauri/src/lib/roundDraft.ts apps/tauri/src/lib/router.svelte.ts apps/tauri/src/lib/toasts.svelte.ts apps/tauri/src/lib/app.svelte.ts apps/tauri/src/lib/game.svelte.ts apps/tauri/src/lib/*.test.ts apps/tauri/src/test/fixtures.ts
 git commit -m "feat(tauri): frontend state, routing, toasts and form models" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -955,13 +971,13 @@ Svelte twins of `apps/dioxus/src/components/*` and the shell pieces of `app.rs` 
 
 - [ ] **Step 1: Write the tests**
 
-- `Stepper.test.ts` / `disables at its bounds and steps within them`: `value: 0, max: 1, label: "jokers"` → `Fewer jokers` disabled, `More jokers` enabled; clicking More calls `onChange(1)` (Dioxus `stepper_disables_at_its_bounds`).
-- `lib/inputs.test.ts` / `parses points forgivingly`: Dioxus `parses_points_forgivingly` cases.
-- `ConflictDialog.test.ts` / `says what happened and offers both choices`: `kind: "changed"` → `Changed somewhere else`, `This was saved from another window or app since you opened it.`, buttons `Reload theirs` and `Overwrite with mine` (focused, `role="alertdialog"`); `kind: "deleted"` → `Deleted somewhere else`, `Discard`, `Keep it`; clicks call `onTheirs` / `onMine`.
-- `CountedPoints.test.ts` / `counts cards without touching the field until Use`: mock `count_points` to sum `values` × counts; `piles: ["Hand", "Knee", "Foot"]`, `value: 0`; click `Count`, then `More A in Hand` twice and `More Joker in Hand` once → `Counted 90` and the field still shows 0; `Use 90` → `onChange(90)` and the panel closes.
-- `PlayerPicker.test.ts` / `Enter seats the first match instead of adding`: roster Ann, Bo; type `an` + Enter → `onSelect(Ann's id)`, no `find_or_add_player` call.
-- `PlayerPicker.test.ts` / `Enter adds a new player when nothing matches`: type `Jo` + Enter → `find_or_add_player({ name: "Jo" })`, `app.roster` replaced by the returned roster, `onSelect(new id)`.
-- `Toasts.test.ts` / `shows toasts and dismisses them`: one info and one error → two `.toast`, one `.toast.error`; clicking `Dismiss` on one removes it.
+- `Stepper.test.ts` / `disables at its bounds and steps within them`: `value: 0, max: 1, label: "jokers"` → `Fewer jokers` disabled, `More jokers` enabled; clicking More calls `onChange(1)` (Dioxus `stepper_disables_at_its_bounds`). *Mock:* none (no IPC).
+- `lib/inputs.test.ts` / `parses points forgivingly`: Dioxus `parses_points_forgivingly` cases. *Mock:* none.
+- `ConflictDialog.test.ts` / `says what happened and offers both choices`: `kind: "changed"` → `Changed somewhere else`, `This was saved from another window or app since you opened it.`, buttons `Reload theirs` and `Overwrite with mine` (focused, `role="alertdialog"`); `kind: "deleted"` → `Deleted somewhere else`, `Discard`, `Keep it`; clicks call `onTheirs` / `onMine`. *Mock:* none.
+- `CountedPoints.test.ts` / `counts cards without touching the field until Use`: mock `count_points` to sum `values` × counts; `piles: ["Hand", "Knee", "Foot"]`, `value: 0`; click `Count`, then `More A in Hand` twice and `More Joker in Hand` once → `Counted 90` and the field still shows 0; `Use 90` → `onChange(90)` and the panel closes. *Mock:* `count_points` (every step and `Use` may call it).
+- `PlayerPicker.test.ts` / `Enter seats the first match instead of adding`: roster Ann, Bo; type `an` + Enter → `onSelect(Ann's id)`, no `find_or_add_player` call. *Mock:* none (Enter on a match must not call anything).
+- `PlayerPicker.test.ts` / `Enter adds a new player when nothing matches`: type `Jo` + Enter → `find_or_add_player({ name: "Jo" })`, `app.roster` replaced by the returned roster, `onSelect(new id)`. *Mock:* `find_or_add_player`.
+- `Toasts.test.ts` / `shows toasts and dismisses them`: one info and one error → two `.toast`, one `.toast.error`; clicking `Dismiss` on one removes it. *Mock:* none.
 
 - [ ] **Step 2: Implement**
 
@@ -1007,18 +1023,18 @@ The real `App.svelte` (Dioxus `app.rs` `App` + `Shell` without the part-2 nav), 
 
 - [ ] **Step 1: Write the tests**
 
-- `App.test.ts` / `unknown pages fail gently`: `location.hash = "#/no/such/page"`, mock `startup` → `Nothing here`. (Dioxus `unknown_pages_fail_gently`.)
-- `App.test.ts` / `the brand links home and startup notices become toasts`: `a.brand` has `href="#/"`; a `startup` notice shows in `.toast.error`.
-- `Home.test.ts` / `without games it offers a new game`: mock `home` → `{ resume: null, notices: [] }` → `New game` link `href="#/new"`, no `Resume`. (Dioxus `home_without_games_offers_a_new_game`.)
-- `Home.test.ts` / `it resumes the game in progress`: `resume: makeView(game, { progress: "Round 1 of 4" })` → `Resume`, `Round 1 of 4`, a link to `#/game/<id>`; a `home` notice becomes an error toast. (Dioxus `home_resumes_the_game_in_progress`.)
-- `NewGame.test.ts` / `lists the rule sets, layouts and seats`: mock `list_presets` → `Hand & Foot`, `Hand, Knee & Foot`, `2 teams of 3`, `＋ Add a team`, an input labelled `Team 2 player 2`, `Fill every seat.`; Start disabled. (Dioxus `new_game_lists_both_presets_and_seats`.)
-- `NewGame.test.ts` / `starting a game saves it and opens the scoreboard`: roster Ann, Bo, Cy, Di; seat them with the chips; `Start game` → `start_game` called with `rules` = the first preset and `teams` `[{ name: "Ann & Bo", … }, { name: "Cy & Di", … }]`; then `location.hash === "#/game/<returned id>"`.
+- `App.test.ts` / `unknown pages fail gently`: `location.hash = "#/no/such/page"`, mock `startup` → `Nothing here`. (Dioxus `unknown_pages_fail_gently`.) *Mock:* `startup` only.
+- `App.test.ts` / `the brand links home and startup notices become toasts`: `a.brand` has `href="#/"`; a `startup` notice shows in `.toast.error`. *Mock:* `startup`, `home` (the hash is `#/`, so Home mounts).
+- `Home.test.ts` / `without games it offers a new game`: mock `home` → `{ resume: null, notices: [] }` → `New game` link `href="#/new"`, no `Resume`. (Dioxus `home_without_games_offers_a_new_game`.) *Mock:* `home` (render `Home` directly; App is not mounted).
+- `Home.test.ts` / `it resumes the game in progress`: `resume: makeView(game, { progress: "Round 1 of 4" })` → `Resume`, `Round 1 of 4`, a link to `#/game/<id>`; a `home` notice becomes an error toast. (Dioxus `home_resumes_the_game_in_progress`.) *Mock:* `home`.
+- `NewGame.test.ts` / `lists the rule sets, layouts and seats`: mock `list_presets` → `Hand & Foot`, `Hand, Knee & Foot`, `2 teams of 3`, `＋ Add a team`, an input labelled `Team 2 player 2`, `Fill every seat.`; Start disabled. (Dioxus `new_game_lists_both_presets_and_seats`.) *Mock:* `list_presets`.
+- `NewGame.test.ts` / `starting a game saves it and opens the scoreboard`: roster Ann, Bo, Cy, Di; seat them with the chips; `Start game` → `start_game` called with `rules` = the first preset and `teams` `[{ name: "Ann & Bo", … }, { name: "Cy & Di", … }]`; then `location.hash === "#/game/<returned id>"`. *Mock:* `list_presets`, `start_game` (set `app.roster` with `setRoster`; no `find_or_add_player` since the chips pick existing players).
 
 - [ ] **Step 2: Implement**
 
 - `App.svelte`: on mount, `startRouter()` and `startApp()`. Markup = Dioxus `Shell`: `div.app` > `header.topbar` (when the route is `score_round`, `span.brand` with `<Brand/>`; otherwise `a.brand href="#/"`), `div.spacer`; then the screen; then `<Toasts/>`. No `nav.topnav` in part 3a. The screen is chosen from `router.route` inside `{#key href(router.route)}` so each route mounts fresh (spec §10: game screens load once per mount): `home` → `Home`, `new_game` → `NewGame`, `not_found` → `NotFound`; the game routes are added in Tasks 9–10 (until then they show `NotFound`).
 - `screens/Home.svelte`: `api.home()` on mount; notices → `error(...)`. Markup = Dioxus `Home` minus `nav.row.nav-tiles`: `main.page` > `section.home-hero` (the `pre.ascii` card art copied exactly, `aria-hidden="true"`; `h1` `Hand, Knee & Foot`; `p.muted` `Score Hand & Foot and Hand, Knee & Foot without the scratch pad.`) and `div.columns` with the Resume card (Dioxus `ResumeCard`: `div.card.hero`, `div.card-title` with `h2` `Resume` and `span.tag` progress, `p.muted` rules name, one `div.stepper-row` per standing with the team label and `strong.num` `points(total)`, `a.button.primary.big` `Resume`) when `resume` is set, and the `New game` card. Until `home` answers, render the hero and the New game card only.
-- `screens/NewGame.svelte`: Dioxus `NewGame` exactly: the three numbered `section.card`s, the `selected` classes, `＋ Add a player` / `＋ Add a team`, the faint hint, per team the name input (`aria-label="Team N name"`, placeholder `teamName`), the remove `✕` when more than 2 teams, the `Players` stepper (`players on team N`), one `PlayerPicker` per seat keyed by `team.key` and seat, labelled `Player N` (individuals) or `Team N player M`; the Start button (`Starting…` / `Start game`, disabled unless no problems and not starting) followed by each problem as `span.muted`. The draft starts as `new NewGameDraft(2, 2)` with the first preset selected once `list_presets` answers. Start: guard double clicks with `starting`; `buildTeams` → `api.startGame(rules, teams)` → `navigate({ name: "scoreboard", id })`; any error → `error(message)` and `starting = false`. Cancel is `a.button.ghost href="#/"`.
+- `screens/NewGame.svelte`: Dioxus `NewGame` exactly: the three numbered `section.card`s, the `selected` classes, `＋ Add a player` / `＋ Add a team`, the faint hint, per team the name input (`aria-label="Team N name"`, placeholder `teamName`), the remove `✕` when more than 2 teams, the `Players` stepper (`players on team N`), one `PlayerPicker` per seat keyed by `team.key` and seat, labelled `Player N` (individuals) or `Team N player M`; the Start button (`Starting…` / `Start game`, disabled unless no problems and not starting) followed by each problem as `span.muted`. The draft is `const draft = new NewGameDraft(2, 2)` (from `lib/setup.svelte.ts`; its fields are already reactive), with `draft.preset` set to the first preset once `list_presets` answers. Start: guard double clicks with `starting`; `buildTeams` → `api.startGame(rules, teams)` → `navigate({ name: "scoreboard", id })`; any error → `error(message)` and `starting = false`. Cancel is `a.button.ghost href="#/"`.
 
 - [ ] **Step 3: Run the tests**
 
@@ -1047,11 +1063,11 @@ Dioxus `scoreboard.rs` and `round_summary.rs`, data from `GameHandle` (`game` fo
 
 - [ ] **Step 1: Write the tests**
 
-- `Scoreboard.test.ts` / `shows standings and the next round`: H&F game with one round; view with `phase: needs_round 1`, `meld_minimum: 90`, standings Cy & Di 570 rank 1 then Ann & Bo 530 rank 2, `rounds: [[530, 570]]` → `Score round 2` linking to `#/game/<id>/round/1`, `Meld minimum`, `90`, a `.standing.leader`, `570` and `530`, `Finish game`, a `Round 1` link to `#/game/<id>/round/0`. (Dioxus `scoreboard_shows_standings_and_the_next_round`.)
-- `Scoreboard.test.ts` / `finishing asks first and ends on the summary`: `Finish game` → `Finish now?`, `Yes, finish`, `Keep playing`; `Yes, finish` → `change_game` with `change: { kind: "finish" }`, then `location.hash === "#/game/<id>/summary/0"`.
-- `Scoreboard.test.ts` / `a missing game fails gently`: `load_game` throws `not_found` → `Couldn't open this game` and the message. (Dioxus `a_missing_game_fails_gently`.)
-- `RoundSummary.test.ts` / `crowns the winner after the last round`: finished H&F game, 4 rounds, `winners: [team 1]` → `Winner: Ann & Bo`, `Round 4`, `New game`, the trophy `pre.ascii`. (Dioxus `summary_after_the_last_round_crowns_the_winner`.)
-- `RoundSummary.test.ts` / `offers the optional round`: HKF with 4 rounds, `phase: optional_round 4` → `The required rounds are done. Play the optional round 5?`, `Play round 5`, `Finish the game`; clicking it sends `finish`. (Dioxus `summary_offers_the_optional_round`.)
+- `Scoreboard.test.ts` / `shows standings and the next round`: H&F game with one round; view with `phase: needs_round 1`, `meld_minimum: 90`, standings Cy & Di 570 rank 1 then Ann & Bo 530 rank 2, `rounds: [[530, 570]]` → `Score round 2` linking to `#/game/<id>/round/1`, `Meld minimum`, `90`, a `.standing.leader`, `570` and `530`, `Finish game`, a `Round 1` link to `#/game/<id>/round/0`. (Dioxus `scoreboard_shows_standings_and_the_next_round`.) *Mock:* `load_game`, `game_view`.
+- `Scoreboard.test.ts` / `finishing asks first and ends on the summary`: `Finish game` → `Finish now?`, `Yes, finish`, `Keep playing`; `Yes, finish` → `change_game` with `change: { kind: "finish" }`, then `location.hash === "#/game/<id>/summary/0"`. *Mock:* `load_game`, `game_view`, `change_game`.
+- `Scoreboard.test.ts` / `a missing game fails gently`: `load_game` throws `not_found` → `Couldn't open this game` and the message. (Dioxus `a_missing_game_fails_gently`.) *Mock:* `load_game` (throws); no `game_view`.
+- `RoundSummary.test.ts` / `crowns the winner after the last round`: finished H&F game, 4 rounds, `winners: [team 1]` → `Winner: Ann & Bo`, `Round 4`, `New game`, the trophy `pre.ascii`. (Dioxus `summary_after_the_last_round_crowns_the_winner`.) *Mock:* `load_game`, `game_view`.
+- `RoundSummary.test.ts` / `offers the optional round`: HKF with 4 rounds, `phase: optional_round 4` → `The required rounds are done. Play the optional round 5?`, `Play round 5`, `Finish the game`; clicking it sends `finish`. (Dioxus `summary_offers_the_optional_round`.) *Mock:* `load_game`, `game_view`, `change_game`.
 
 - [ ] **Step 2: Implement**
 
@@ -1086,18 +1102,18 @@ Dioxus `score_round.rs` (`ScoreRound`, `TeamColumn`, `BookRow`). The draft lives
 
 - [ ] **Step 1: Write the tests**
 
-- `ScoreRound.test.ts` / `a column per team and Save starts enabled`: HKF game, index 0; `preview_round` answers no issues → `Score round 1`, `Ann & Bo`, a `Wild` chip, `Went down first (+100)`, `Save round` enabled once the preview arrives. (Dioxus `score_round_has_a_column_per_team_and_save_starts_valid`.)
-- `ScoreRound.test.ts` / `a round that isn't next can't be scored`: H&F, index 3 → `Round 4 can't be scored`, `It isn't the next round of this game.`. (Dioxus test of the same idea.)
-- `ScoreRound.test.ts` / `an invalid book outlines the control to fix`: add a K book, set its 2s to 3 and Jokers to 1; `preview_round` answers `books[0] = { kind: null, fix: "wilds", error: "a book may contain at most 3 wild cards" }`, `score.books[0].status = "invalid"`, and an issue → the row is `.book.invalid`, `Not a valid book`, `.wilds.needs-fix`, `.face` without `needs-fix`, the message; `Save round` disabled. (Dioxus `an_invalid_book_outlines_the_control_to_fix`.)
-- `ScoreRound.test.ts` / `saving a new round records it and opens the summary`: `Save round` → `change_game` with `change.kind === "record_round"` and one entry per team in team order → `location.hash === "#/game/<id>/summary/0"`.
-- `ScoreRound.test.ts` / `a conflict offers the dialog and Overwrite saves ours`: `change_game` throws `conflict` with `pending` → `Changed somewhere else`; `Overwrite with mine` → `overwrite_game` → summary.
-- `App.test.ts` / `editing screens hide the brand link`: at `#/game/<id>/round/0` there is `span.brand` and no `a.brand`; at `#/game/<id>` there is `a.brand`. (Dioxus `editing_screens_hide_the_nav_so_edits_are_not_dropped`, minus the part-2 nav.)
+- `ScoreRound.test.ts` / `a column per team and Save starts enabled`: HKF game, index 0; `preview_round` answers no issues → `Score round 1`, `Ann & Bo`, a `Wild` chip, `Went down first (+100)`, `Save round` enabled once the preview arrives. (Dioxus `score_round_has_a_column_per_team_and_save_starts_valid`.) *Mock:* `load_game`, `game_view`, `preview_round`.
+- `ScoreRound.test.ts` / `a round that isn't next can't be scored`: H&F, index 3 → `Round 4 can't be scored`, `It isn't the next round of this game.`. (Dioxus test of the same idea.) *Mock:* `load_game`, `game_view` only: this page must **not** call `preview_round` (start the preview effect only when the round can be scored).
+- `ScoreRound.test.ts` / `an invalid book outlines the control to fix`: add a K book, set its 2s to 3 and Jokers to 1; `preview_round` answers `books[0] = { kind: null, fix: "wilds", error: "a book may contain at most 3 wild cards" }`, `score.books[0].status = "invalid"`, and an issue → the row is `.book.invalid`, `Not a valid book`, `.wilds.needs-fix`, `.face` without `needs-fix`, the message; `Save round` disabled. (Dioxus `an_invalid_book_outlines_the_control_to_fix`.) *Mock:* `load_game`, `game_view`, `preview_round` (`count_points` isn't needed: the counter stays closed).
+- `ScoreRound.test.ts` / `saving a new round records it and opens the summary`: `Save round` → `change_game` with `change.kind === "record_round"` and one entry per team in team order → `location.hash === "#/game/<id>/summary/0"`. *Mock:* `load_game`, `game_view`, `preview_round`, `change_game`.
+- `ScoreRound.test.ts` / `a conflict offers the dialog and Overwrite saves ours`: `change_game` throws `conflict` with `pending` → `Changed somewhere else`; `Overwrite with mine` → `overwrite_game` → summary. *Mock:* `load_game`, `game_view`, `preview_round`, `change_game` (throws), `overwrite_game`.
+- `App.test.ts` / `editing screens hide the brand link`: at `#/game/<id>/round/0` there is `span.brand` and no `a.brand`; at `#/game/<id>` there is `a.brand`. (Dioxus `editing_screens_hide_the_nav_so_edits_are_not_dropped`, minus the part-2 nav.) *Mock:* `startup`, `load_game`, `game_view`, `preview_round` (both routes).
 
 - [ ] **Step 2: Implement**
 
 - `ScoreRound.svelte` (`id`, `index`): load the handle; once loaded the first time, set `entries = $state(...)` from `fromEntries` (editing) or `newDraft`, remember `initialJson = JSON.stringify(entries)` and `openedNew = index >= rounds.length` (both fixed for the life of the screen, as Dioxus `use_hook`). `editing = index < rounds.length`; the "can't be scored" page when `!editing && (index > rounds.length || finished)` (`main.page` > `div.card` > `h2` `Round N can't be scored`, `p.muted`, `a.button.primary` `Back to the scoreboard`). Preview: an `$effect` reading `$state.snapshot(entries)` bumps a plain counter, stores it in `$state` `asked`, calls `api.previewRound(rules, teamIds, entries)` and keeps the answer (and `answered = n`) only if `n` is still the latest. `canSave = $derived(preview !== null && answered === asked && preview.issues.length === 0)`. `dirty = JSON.stringify(entries) !== initialJson`. Markup = Dioxus `ScoreRound`: sticky `page-header` (`h1` `Edit round N` / `Score round N`; `meta-strip` with rules name, `Meld minimum` + `strong`, `span.tag` `Optional round`); the Cancel flow (`Cancel` ghost → if dirty `Discard this round's entries?`, `button.danger` `Discard`, `Keep editing`; else straight to the scoreboard); `button.primary.big` `Save round` disabled unless `canSave`; `p.muted` notes; `div.columns` of `TeamColumn` keyed by team id; general issues (`team === null`) as `ul.issues`; `ConflictResolver` with `onResolved(mine)` → `afterSave()` when mine, else `reloaded()`. Save: `handle.apply(roundChange(handle.game, index, entries))`, then `afterSave()` (summary when `openedNew`, else scoreboard). `reloaded()` is Dioxus's: round taken elsewhere → error `Round N was recorded somewhere else, so your entries weren't saved.` and go to the scoreboard; opened new → info `Your entries are still here. Save again to keep them.`; editing → error `Round N may have been changed elsewhere too. Your entries are still here; saving replaces their version.`
 - `TeamColumn.svelte` (`name, entry, preview: TeamPreview | null, issues: ValidationIssue[], rules, onChange(entries => entries)` or one callback per action, your choice, as long as every edit goes through `lib/roundDraft.ts`): Dioxus `TeamColumn`: `section.card.team-column`, `h3` with the name and `span.subtotal` `signed(score.total)` (`0` until the first preview); `Books` with one `button.chip` per rank (`title="Add a book of {label}"`) and `button.chip.wild` `Wild` (`title="Add a book of wild cards"`) when the rules have a wild book type; `div.books` of `BookRow`; the `Books` total row when there are books; `Red 3s` with the two steppers (`Laid down` / `red 3s laid down`, `Caught in hand` / `red 3s caught`, max 255); `CountedPoints` `Other cards on the table` (piles `["Table"]`) and `Cards left in hand` (piles = `rules.piles` labels); `label.check` checkboxes `Went down first ({signed(bonus)})` (only when the bonus isn't 0) and `Went out ({signed(bonus)})`, exclusive across teams via `setWentDownFirst` / `setWentOut`; the team's non-book issues as `ul.issues`.
-- `BookRow.svelte` (`book, line: BookLine | null, info: BookPreview | null, problem: string | null, bookSize, onChange(book), onRemove()`): Dioxus `BookRow`: face `★` for Wild; class `book clean` / `book wild` / `book special` / `book` from `info.kind` when valid, `book invalid` with `Not a valid book` and `—` when invalid; `face needs-fix` when `info.fix === "face"`, `wilds needs-fix` otherwise when invalid; a Wild book has only the `Jokers` stepper (`jokers in this wild book`; 2s = book size − jokers) and `span.faint` `2s: N`; other books `2s` (`2s in this book`) and `Jokers` (`jokers in this book`) steppers, max = book size; message = `problem ?? info.error` as `span.error role="alert"`; value `points(total)`; remove button `aria-label="Remove this book"` `✕`. Before the first preview (`line === null`): class `book`, empty label, `—`.
+- `BookRow.svelte` (`book, line: BookLine | null, info: BookPreview | null, problem: string | null, bookSize, onChange(book), onRemove()`): Dioxus `BookRow`: face `★` for Wild; class `book clean` / `book wild` / `book special` / `book` from `info.kind` when valid, `book invalid` with `Not a valid book` and `—` when invalid; `face needs-fix` when `info.fix === "face"`, `wilds needs-fix` otherwise when invalid; a Wild book has only the `Jokers` stepper (`jokers in this wild book`; 2s = book size − jokers) and `span.faint` `2s: N`; other books `2s` (`2s in this book`) and `Jokers` (`jokers in this book`) steppers, max = book size; message = `problem ?? info.error` as `span.error role="alert"`; value `points(total)`; remove button `aria-label="Remove this book"` `✕`. Before the first preview, or while the preview has fewer books than the draft (`line`/`info` `null` **or `undefined`**: index with `?.[i] ?? null`, never throw): class `book`, empty label, `—`, no message beyond `problem`.
 - `App.svelte`: route `score_round` → `ScoreRound`.
 
 - [ ] **Step 3: Run the tests**
@@ -1178,7 +1194,7 @@ Expected: exit 0.
 
 In `README.md`:
 - The crate list gains `crates/hkf-app` (shared app logic: sessions, history and stats rows, theme loading) and `apps/tauri` (the Tauri app: Rust commands in `src-tauri`, Svelte frontend in `src`).
-- A new section `## Run the Tauri app` after `## Run it`: Node 22.12+; `cd apps/tauri && npm ci && npm run build`, then from the root `cargo run --manifest-path apps/tauri/src-tauri/Cargo.toml`; the same `--reset-theme` (`… -- --reset-theme`) and `HKF_DATA_DIR` options; both apps share the data folder, so a game started in one shows in the other. Rebuild the frontend (`npm run build`) after changing anything under `apps/tauri/src`; a window that says "Frontend not built" means you skipped it.
+- A new section `## Run the Tauri app` after `## Run it`: Node 22.22.2+ (or 24.15+); `cd apps/tauri && npm ci && npm run build`, then from the root `cargo run --manifest-path apps/tauri/src-tauri/Cargo.toml`; the same `--reset-theme` (`… -- --reset-theme`) and `HKF_DATA_DIR` options; both apps share the data folder, so a game started in one shows in the other. Rebuild the frontend (`npm run build`) after changing anything under `apps/tauri/src`; a window that says "Frontend not built" means you skipped it.
 - `## Test it` gains the Tauri commands: `cargo test --manifest-path apps/tauri/src-tauri/Cargo.toml`, `cargo clippy --manifest-path apps/tauri/src-tauri/Cargo.toml --all-targets -- -D warnings`, and in `apps/tauri` `npm run check` and `npm test`; the live check (`npm run build` in `apps/tauri`, then `cargo run --manifest-path apps/tauri/src-tauri/Cargo.toml --features live-check`, prints `LIVE_CHECK ok …`); and regenerating bindings after changing a type that crosses IPC: `HKF_WRITE_BINDINGS=1 cargo test --manifest-path apps/tauri/src-tauri/Cargo.toml --test bindings`.
 - One sentence on why the Tauri app is a separate Cargo workspace (Dioxus and Tauri link different webkit2gtk versions).
 - **Part 3a limits:** History, Players & Stats, Rules, Themes and Settings exist only in the Dioxus app until part 3b; the Tauri app shows the theme chosen there.
