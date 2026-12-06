@@ -1,9 +1,9 @@
 //! History rows (spec §8.6): one line per saved game, most recently played first.
 
 use chrono::Local;
-use hkf_core::game::Game;
-use hkf_core::ids::GameId;
-use hkf_core::roster::Roster;
+use meldfelt_core::game::Game;
+use meldfelt_core::ids::GameId;
+use meldfelt_core::roster::Roster;
 use serde::Serialize;
 
 use crate::format;
@@ -73,11 +73,11 @@ pub fn history_rows(games: &[Game], roster: &Roster) -> Vec<HistoryRow> {
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, Utc};
-    use hkf_core::book::BookEntry;
-    use hkf_core::cards::Rank;
-    use hkf_core::game::Team;
-    use hkf_core::presets::hand_and_foot;
-    use hkf_core::scoring::RoundEntry;
+    use meldfelt_core::book::BookEntry;
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::game::Team;
+    use meldfelt_core::presets::hand_and_foot;
+    use meldfelt_core::scoring::RoundEntry;
 
     use super::*;
 

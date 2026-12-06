@@ -2,7 +2,7 @@
 //! the counted total into the field and clears the counts.
 
 use dioxus::prelude::*;
-use hkf_core::cards::{CardCounts, CardValues};
+use meldfelt_core::cards::{CardCounts, CardValues};
 
 use crate::components::inputs::{PointsInput, Stepper};
 use crate::model::counter::{CardCategory, total};

@@ -4,12 +4,12 @@
 //! (rules-and-stats spec §5.2).
 
 use dioxus::prelude::*;
-use hkf_core::cards::Rank;
-use hkf_core::error::{RulesField, StoreError};
-use hkf_core::ids::{BookTypeId, PresetId};
-use hkf_core::presets::{builtin_presets, hand_and_foot};
-use hkf_core::rules::{BookKind, RuleSet};
-use hkf_core::store::{Loaded, Revision, Store};
+use meldfelt_core::cards::Rank;
+use meldfelt_core::error::{RulesField, StoreError};
+use meldfelt_core::ids::{BookTypeId, PresetId};
+use meldfelt_core::presets::{builtin_presets, hand_and_foot};
+use meldfelt_core::rules::{BookKind, RuleSet};
+use meldfelt_core::store::{Loaded, Revision, Store};
 
 use crate::app::Route;
 use crate::components::conflict::{ConflictDialog, ConflictKind};
@@ -533,9 +533,9 @@ fn BookTypeSelect(
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::error::StoreError;
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-    use hkf_core::store::Revision;
+    use meldfelt_core::error::StoreError;
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::store::Revision;
 
     use super::reset_to_default;
     use crate::testing::{render_route, temp_store};

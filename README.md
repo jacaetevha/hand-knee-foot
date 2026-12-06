@@ -3,8 +3,8 @@
 A desktop scorer for the card games **Hand & Foot** and **Hand, Knee & Foot**,
 for macOS, Linux and Windows.
 
-- `crates/hkf-core`: all rules, scoring, validation and saving (no UI).
-- `crates/hkf-app`: shared app logic: sessions, history and stats rows, theme loading.
+- `crates/meldfelt-core`: all rules, scoring, validation and saving (no UI).
+- `crates/meldfelt-app`: shared app logic: sessions, history and stats rows, theme loading.
 - `apps/dioxus`: the Dioxus desktop app.
 - `shared/theme`: the Midnight felt stylesheet, the theme preview page and the bundled
   fonts, used by the app.
@@ -14,7 +14,7 @@ The Tauri version of the app lives on the `tauri` branch, which is no longer upd
 ## Run it
 
 ```sh
-cargo run -p hkf-dioxus
+cargo run -p meldfelt
 ```
 
 On Linux, install the webview libraries first (Ubuntu / Pop!_OS):
@@ -26,10 +26,10 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libxdo-dev
 Options:
 
 - `--reset-theme` goes back to Midnight felt if a custom theme made the app unreadable:
-  `cargo run -p hkf-dioxus -- --reset-theme`
+  `cargo run -p meldfelt -- --reset-theme`
 - `HKF_DATA_DIR=<folder>` keeps games in that folder instead of the normal data folder,
-  for trying things out: `HKF_DATA_DIR=/tmp/hkf-try cargo run -p hkf-dioxus`
-- `hand-knee-foot <file>.hkf` imports a game file when the app starts (the extension can be
+  for trying things out: `HKF_DATA_DIR=/tmp/hkf-try cargo run -p meldfelt`
+- `meldfelt <file>.hkf` imports a game file when the app starts (the extension can be
   any case).
 
 ## Package for Mac
@@ -72,7 +72,7 @@ To check the real window (it renders, navigates, loads the fonts, previews and s
 themes, and the Content-Security-Policy blocks nothing it needs), run:
 
 ```sh
-cargo run -p hkf-dioxus --example live_check
+cargo run -p meldfelt --example live_check
 ```
 
 It prints `LIVE_CHECK ok …` and exits 0 within about 30 seconds. If it prints
@@ -83,7 +83,7 @@ To look at every screen without clicking through the app, write them as HTML fil
 open them in a browser:
 
 ```sh
-HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p hkf-dioxus write_snapshots -- --ignored
+HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p meldfelt write_snapshots -- --ignored
 ```
 
 Before a release, run through [the smoke test](docs/smoke-test.md) on each platform.

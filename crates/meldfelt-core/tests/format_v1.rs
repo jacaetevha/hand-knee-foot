@@ -8,8 +8,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use hkf_core::ids::{GameId, PresetId};
-use hkf_core::store::Store;
+use meldfelt_core::ids::{GameId, PresetId};
+use meldfelt_core::store::Store;
 use tempfile::TempDir;
 use uuid::Uuid;
 

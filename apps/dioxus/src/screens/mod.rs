@@ -13,10 +13,10 @@ pub mod settings;
 pub mod themes;
 
 use dioxus::prelude::*;
-use hkf_core::error::GameError;
-use hkf_core::game::Game;
-use hkf_core::ids::{GameId, PresetId};
-use hkf_core::rules::RuleSet;
+use meldfelt_core::error::GameError;
+use meldfelt_core::game::Game;
+use meldfelt_core::ids::{GameId, PresetId};
+use meldfelt_core::rules::RuleSet;
 
 use crate::app::Route;
 use crate::components::conflict::{ConflictDialog, ConflictKind};
@@ -76,7 +76,7 @@ pub fn list_presets_with_edits(app: &mut AppState) -> (Vec<RuleSet>, Vec<PresetI
         }
         Err(e) => {
             app.error(format!("Couldn't list rule sets: {e}"));
-            (hkf_core::presets::builtin_presets(), Vec::new())
+            (meldfelt_core::presets::builtin_presets(), Vec::new())
         }
     }
 }

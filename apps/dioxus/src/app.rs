@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dioxus::desktop::DesktopContext;
 use dioxus::prelude::*;
-use hkf_core::store::Store;
+use meldfelt_core::store::Store;
 
 use crate::components::import_prompt::ImportPrompt;
 use crate::exchange;
@@ -153,7 +153,7 @@ fn OpenFiles(opener: Arc<Opener>) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::presets::hand_and_foot;
 
     use crate::testing::{render_route, saved_game, temp_store};
 

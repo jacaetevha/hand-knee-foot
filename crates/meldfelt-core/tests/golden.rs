@@ -1,14 +1,14 @@
 //! Full sample games with hand-checked totals.
 
 use chrono::{DateTime, TimeZone, Utc};
-use hkf_core::Points;
-use hkf_core::book::BookEntry;
-use hkf_core::cards::Rank;
-use hkf_core::game::{Game, GamePhase, Team};
-use hkf_core::ids::{PlayerId, TeamId};
-use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-use hkf_core::rules::RuleSet;
-use hkf_core::scoring::RoundEntry;
+use meldfelt_core::Points;
+use meldfelt_core::book::BookEntry;
+use meldfelt_core::cards::Rank;
+use meldfelt_core::game::{Game, GamePhase, Team};
+use meldfelt_core::ids::{PlayerId, TeamId};
+use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+use meldfelt_core::rules::RuleSet;
+use meldfelt_core::scoring::RoundEntry;
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 2, 19, 0, 0).unwrap()

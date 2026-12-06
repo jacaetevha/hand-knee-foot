@@ -4,7 +4,7 @@
 #![allow(unreachable_code)]
 
 use dioxus::prelude::*;
-use hkf_core::ids::{GameId, PresetId};
+use meldfelt_core::ids::{GameId, PresetId};
 
 use crate::app::{NotFound, Shell};
 use crate::screens::history::History;

@@ -1,7 +1,7 @@
 //! Settings: the theme and the data folder (spec §8.10).
 
 use dioxus::prelude::*;
-use hkf_core::theme::BUILTIN_THEME_SLUG;
+use meldfelt_core::theme::BUILTIN_THEME_SLUG;
 
 use crate::app::Route;
 use crate::os::open_folder;
@@ -17,7 +17,7 @@ pub fn Settings() -> Element {
         Ok(themes) => themes,
         Err(e) => {
             app.error(format!("Couldn't list themes: {e}"));
-            hkf_core::theme::builtin_themes()
+            meldfelt_core::theme::builtin_themes()
         }
     });
     let folder = app.store().root().to_path_buf();

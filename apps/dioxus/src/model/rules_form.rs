@@ -1,14 +1,16 @@
 //! The Rules screens (spec §8.8): the edits the rule editor makes. The
-//! one-line summary and the kind and pile labels live in `hkf-app`
-//! (`hkf_app::rules_form`). Validation itself is the core's
+//! one-line summary and the kind and pile labels live in `meldfelt-app`
+//! (`meldfelt_app::rules_form`). Validation itself is the core's
 //! (`RuleSet::validate_all`); this only says where each message goes.
 
-use hkf_core::error::{RulesError, RulesField};
-use hkf_core::ids::BookTypeId;
-use hkf_core::rules::{BookKind, BookType, Pile, RequiredBook, RoundRule, RuleSet, SpecialRank};
+use meldfelt_core::error::{RulesError, RulesField};
+use meldfelt_core::ids::BookTypeId;
+use meldfelt_core::rules::{
+    BookKind, BookType, Pile, RequiredBook, RoundRule, RuleSet, SpecialRank,
+};
 use uuid::Uuid;
 
-pub use hkf_app::rules_form::{kind_label, summary};
+pub use meldfelt_app::rules_form::{kind_label, summary};
 
 pub const PILES: [Pile; 3] = [Pile::Hand, Pile::Knee, Pile::Foot];
 pub const KINDS: [BookKind; 4] = [
@@ -89,7 +91,7 @@ pub fn add_special_rank(rules: &mut RuleSet) -> bool {
     else {
         return false;
     };
-    let Some(rank) = hkf_core::cards::Rank::ALL
+    let Some(rank) = meldfelt_core::cards::Rank::ALL
         .into_iter()
         .find(|r| !rules.special_ranks.iter().any(|s| s.rank == *r))
     else {
@@ -119,8 +121,8 @@ pub fn add_required_book(rules: &mut RuleSet) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::cards::Rank;
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
 
     use super::*;
 

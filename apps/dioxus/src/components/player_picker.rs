@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use dioxus::prelude::*;
-use hkf_core::ids::PlayerId;
+use meldfelt_core::ids::PlayerId;
 
 use crate::state::use_app;
 

@@ -3,11 +3,11 @@
 //! saves before it accepts the change, so the screen never shows unsaved state.
 
 use chrono::Utc;
-use hkf_core::error::{GameError, StoreError};
-use hkf_core::game::Game;
-use hkf_core::ids::GameId;
-use hkf_core::roster::Roster;
-use hkf_core::store::{Revision, Store};
+use meldfelt_core::error::{GameError, StoreError};
+use meldfelt_core::game::Game;
+use meldfelt_core::ids::GameId;
+use meldfelt_core::roster::Roster;
+use meldfelt_core::store::{Revision, Store};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameSession {
@@ -107,13 +107,13 @@ pub fn latest_in_progress(games: &[Game]) -> Option<&Game> {
 /// Record a round now (convenience for `update`).
 pub fn record(
     game: &mut Game,
-    entries: Vec<hkf_core::scoring::RoundEntry>,
+    entries: Vec<meldfelt_core::scoring::RoundEntry>,
 ) -> Result<(), GameError> {
     game.record_round(entries, Utc::now())
 }
 
 /// "Jason & Kim" style list of a team's players, by roster name.
-pub fn player_names(roster: &Roster, players: &[hkf_core::ids::PlayerId]) -> String {
+pub fn player_names(roster: &Roster, players: &[meldfelt_core::ids::PlayerId]) -> String {
     let names: Vec<&str> = players
         .iter()
         .filter_map(|id| roster.get(*id).map(|p| p.name.as_str()))
@@ -123,7 +123,7 @@ pub fn player_names(roster: &Roster, players: &[hkf_core::ids::PlayerId]) -> Str
 
 /// What to call a team everywhere: its name, or (for a blank name, e.g.
 /// from a game saved by another app) its players, or "Team".
-pub fn team_label(team: &hkf_core::game::Team, roster: &Roster) -> String {
+pub fn team_label(team: &meldfelt_core::game::Team, roster: &Roster) -> String {
     let name = team.name.trim();
     if !name.is_empty() {
         return name.to_string();
@@ -139,7 +139,7 @@ pub fn team_label(team: &hkf_core::game::Team, roster: &Roster) -> String {
 /// "Round 3 of 4", plus "(+1 optional)" when the rules have optional
 /// rounds. `round` is 1-based; a finished game shows the rounds played.
 pub fn round_progress(game: &Game) -> String {
-    use hkf_core::game::GamePhase;
+    use meldfelt_core::game::GamePhase;
     let round = match game.phase() {
         GamePhase::NeedsRound { index } | GamePhase::OptionalRound { index } => index + 1,
         GamePhase::Finished => game.rounds.len(),
@@ -156,10 +156,10 @@ pub fn round_progress(game: &Game) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hkf_core::game::Team;
-    use hkf_core::ids::PlayerId;
-    use hkf_core::presets::hand_and_foot;
-    use hkf_core::scoring::RoundEntry;
+    use meldfelt_core::game::Team;
+    use meldfelt_core::ids::PlayerId;
+    use meldfelt_core::presets::hand_and_foot;
+    use meldfelt_core::scoring::RoundEntry;
 
     fn new_game() -> Game {
         let teams = vec![
@@ -283,7 +283,12 @@ mod tests {
             Team::new("A", vec![PlayerId::new()]),
             Team::new("B", vec![PlayerId::new()]),
         ];
-        let hkf = Game::new(hkf_core::presets::hand_knee_and_foot(), teams, Utc::now()).unwrap();
+        let hkf = Game::new(
+            meldfelt_core::presets::hand_knee_and_foot(),
+            teams,
+            Utc::now(),
+        )
+        .unwrap();
         assert_eq!(round_progress(&hkf), "Round 1 of 4 (+1 optional)");
     }
 

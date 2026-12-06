@@ -5,10 +5,10 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use hkf_core::game::Game;
-use hkf_core::ids::{BookTypeId, PlayerId};
-use hkf_core::roster::Roster;
-use hkf_core::stats::compute_stats;
+use meldfelt_core::game::Game;
+use meldfelt_core::ids::{BookTypeId, PlayerId};
+use meldfelt_core::roster::Roster;
+use meldfelt_core::stats::compute_stats;
 use serde::Serialize;
 
 use crate::format;
@@ -197,12 +197,12 @@ pub fn most_played(games: &[Game]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, Utc};
-    use hkf_core::book::BookEntry;
-    use hkf_core::cards::Rank;
-    use hkf_core::game::Team;
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-    use hkf_core::rules::{BookKind, BookType, RuleSet, SpecialRank};
-    use hkf_core::scoring::RoundEntry;
+    use meldfelt_core::book::BookEntry;
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::game::Team;
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::rules::{BookKind, BookType, RuleSet, SpecialRank};
+    use meldfelt_core::scoring::RoundEntry;
 
     use super::*;
 

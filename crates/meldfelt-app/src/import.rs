@@ -2,12 +2,12 @@
 //! when the game is already here, then apply the user's choice.
 
 use chrono::{Local, Utc};
-use hkf_core::error::{ExchangeError, StoreError};
-use hkf_core::exchange::{GameExport, adopt_players, parse_export};
-use hkf_core::game::Game;
-use hkf_core::ids::GameId;
-use hkf_core::roster::Roster;
-use hkf_core::store::Store;
+use meldfelt_core::error::{ExchangeError, StoreError};
+use meldfelt_core::exchange::{GameExport, adopt_players, parse_export};
+use meldfelt_core::game::Game;
+use meldfelt_core::ids::GameId;
+use meldfelt_core::roster::Roster;
+use meldfelt_core::store::Store;
 
 use crate::players::RosterSession;
 use crate::session::GameSession;
@@ -133,10 +133,10 @@ pub fn imported_message(title: &str, added: usize) -> String {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use hkf_core::exchange::export_game;
-    use hkf_core::game::Team;
-    use hkf_core::ids::PlayerId;
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::exchange::export_game;
+    use meldfelt_core::game::Team;
+    use meldfelt_core::ids::PlayerId;
+    use meldfelt_core::presets::hand_and_foot;
 
     use super::*;
 
@@ -161,7 +161,7 @@ mod tests {
         let entries = game
             .team_ids()
             .into_iter()
-            .map(hkf_core::scoring::RoundEntry::empty)
+            .map(meldfelt_core::scoring::RoundEntry::empty)
             .collect();
         game.record_round(entries, Utc::now()).unwrap();
         let text = export_game(&game, &roster).unwrap();

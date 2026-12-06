@@ -2151,48 +2151,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
-name = "hkf-app"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "hkf-core",
- "serde",
- "tempfile",
-]
-
-[[package]]
-name = "hkf-core"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "cssparser 0.37.0",
- "directories",
- "lightningcss",
- "proptest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "hkf-dioxus"
-version = "0.1.0"
-dependencies = [
- "base64",
- "chrono",
- "dioxus",
- "dioxus-ssr",
- "hkf-app",
- "hkf-core",
- "rfd",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
 name = "html5ever"
 version = "0.29.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2912,6 +2870,48 @@ checksum = "8ea1f30cedd69f0a2954655f7188c6a834246d2bcf1e315e2ac40c4b24dc9519"
 dependencies = [
  "cfg-if",
  "rayon",
+]
+
+[[package]]
+name = "meldfelt"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "dioxus",
+ "dioxus-ssr",
+ "meldfelt-app",
+ "meldfelt-core",
+ "rfd",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "meldfelt-app"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "meldfelt-core",
+ "serde",
+ "tempfile",
+]
+
+[[package]]
+name = "meldfelt-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "cssparser 0.37.0",
+ "directories",
+ "lightningcss",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]

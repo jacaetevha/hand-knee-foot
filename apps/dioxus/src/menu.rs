@@ -121,7 +121,7 @@ pub fn layout(platform: Platform) -> Vec<Section> {
     let import = action(Action::Import, "Import Game…", "CmdOrCtrl+O");
     let export = action(Action::Export, "Export Game…", "CmdOrCtrl+E");
     let settings = action(Action::Settings, "Settings…", "CmdOrCtrl+Comma");
-    // Explicit, so an unbundled `cargo run` doesn't say "About hand-knee-foot".
+    // Explicit, so an unbundled `cargo run` doesn't say "About meldfelt".
     let about = Entry::Standard(About, Some("About Hand, Knee & Foot"));
     let help = Section {
         title: "Help",

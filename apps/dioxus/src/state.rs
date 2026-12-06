@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use hkf_core::error::RosterError;
-use hkf_core::roster::Roster;
-use hkf_core::store::Store;
-use hkf_core::theme::BUILTIN_THEME_SLUG;
+use meldfelt_core::error::RosterError;
+use meldfelt_core::roster::Roster;
+use meldfelt_core::store::Store;
+use meldfelt_core::theme::BUILTIN_THEME_SLUG;
 
 use crate::model::import::ImportPlan;
 use crate::model::players::RosterSession;
@@ -66,7 +66,7 @@ impl AppState {
                 messages.push(format!("Couldn't load players: {e}"));
                 RosterSession {
                     roster: Default::default(),
-                    revision: hkf_core::store::Revision::absent(),
+                    revision: meldfelt_core::store::Revision::absent(),
                 }
             }
         };

@@ -1,11 +1,11 @@
 //! Themes: a live preview of each, switch, upload and delete (spec §7, §8.9).
 
 use dioxus::prelude::*;
-use hkf_core::error::{StoreError, ThemeError};
-use hkf_core::theme::{BUILTIN_THEME_SLUG, ThemeMeta};
+use meldfelt_core::error::{StoreError, ThemeError};
+use meldfelt_core::theme::{BUILTIN_THEME_SLUG, ThemeMeta};
 
 use crate::state::{AppState, use_app};
-use hkf_app::starter::starter_theme;
+use meldfelt_app::starter::starter_theme;
 
 use crate::theme::{BASE_CSS, PREVIEW_DOC};
 
@@ -24,7 +24,7 @@ fn load_themes(app: &mut AppState) -> Vec<ThemeCard> {
         Ok(metas) => metas,
         Err(e) => {
             app.error(format!("Couldn't list themes: {e}"));
-            hkf_core::theme::builtin_themes()
+            meldfelt_core::theme::builtin_themes()
         }
     };
     metas

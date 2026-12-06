@@ -1,14 +1,14 @@
 //! Export and import of `.hkf` game files: dialogs, file reads and writes,
-//! and toasts around `hkf_app::import` (spec 2026-12-05 §5.4).
+//! and toasts around `meldfelt_app::import` (spec 2026-12-05 §5.4).
 
 use std::path::Path;
 
 use chrono::Local;
 use dioxus::prelude::*;
 use dioxus::router::Navigator;
-use hkf_core::error::ExchangeError;
-use hkf_core::exchange::{FILE_EXTENSION, export_file_name, export_game};
-use hkf_core::ids::GameId;
+use meldfelt_core::error::ExchangeError;
+use meldfelt_core::exchange::{FILE_EXTENSION, export_file_name, export_game};
+use meldfelt_core::ids::GameId;
 
 use crate::model::import::{ImportChoice, ImportPlan, apply_import, imported_message, plan_import};
 use crate::routes::Route;

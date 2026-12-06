@@ -1,8 +1,8 @@
 //! The card-counter helper (spec §4.5): +/− per card category, one column per pile.
 
-use hkf_core::cards::{CardCounts, CardValues, count_points};
+use meldfelt_core::cards::{CardCounts, CardValues, count_points};
 
-pub use hkf_app::rules_form::pile_label;
+pub use meldfelt_app::rules_form::pile_label;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardCategory {

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-pub use hkf_app::theme::{active_theme_css, apply_theme};
+pub use meldfelt_app::theme::{active_theme_css, apply_theme};
 
 pub const BASE_CSS: &str = include_str!("../../../shared/theme/base.css");
 
@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn base_css_passes_theme_validation() {
         // Not uploaded, but it must follow the same rules as any theme.
-        hkf_core::theme::validate_css(BASE_CSS).unwrap();
+        meldfelt_core::theme::validate_css(BASE_CSS).unwrap();
     }
 
     #[test]
@@ -105,8 +105,8 @@ mod tests {
 
     #[test]
     fn a_starter_theme_lists_every_base_token_and_uploads() {
-        let ocean = hkf_core::theme::builtin("ocean").unwrap();
-        let out = hkf_app::starter::starter_theme(BASE_CSS, ocean.css, ocean.name);
+        let ocean = meldfelt_core::theme::builtin("ocean").unwrap();
+        let out = meldfelt_app::starter::starter_theme(BASE_CSS, ocean.css, ocean.name);
         let root = &BASE_CSS[BASE_CSS.find(":root").unwrap()..];
         let root = &root[..root.find("\n}").unwrap()];
         for line in root.lines().map(str::trim).filter(|l| l.starts_with("--")) {
@@ -121,9 +121,9 @@ mod tests {
             out.contains("  --success: #5fc48d;\n"),
             "base value kept: {out}"
         );
-        hkf_core::theme::validate_css(&out).unwrap();
+        meldfelt_core::theme::validate_css(&out).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let store = hkf_core::store::Store::open(dir.path()).unwrap();
+        let store = meldfelt_core::store::Store::open(dir.path()).unwrap();
         let meta = store.import_theme("my-theme.css", &out).unwrap();
         assert_eq!(meta.name, "My theme");
     }
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn fonts_are_inline_woff2() {
         assert_eq!(FONT_FACES.matches("data:font/woff2;base64,").count(), 2);
-        hkf_core::theme::validate_css(&FONT_FACES).unwrap();
+        meldfelt_core::theme::validate_css(&FONT_FACES).unwrap();
     }
 
     #[test]

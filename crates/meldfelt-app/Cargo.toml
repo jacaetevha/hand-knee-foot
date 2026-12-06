@@ -1,12 +1,12 @@
 [package]
-name = "hkf-app"
+name = "meldfelt-app"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "UI-independent app logic for the Dioxus app"
 
 [dependencies]
-hkf-core = { path = "../hkf-core" }
+meldfelt-core = { path = "../meldfelt-core" }
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 

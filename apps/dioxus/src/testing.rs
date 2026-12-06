@@ -9,11 +9,11 @@ use std::sync::Arc;
 use chrono::Utc;
 use dioxus::history::{History, MemoryHistory};
 use dioxus::prelude::*;
-use hkf_core::game::{Game, Team};
-use hkf_core::ids::{GameId, PlayerId};
-use hkf_core::rules::RuleSet;
-use hkf_core::scoring::RoundEntry;
-use hkf_core::store::Store;
+use meldfelt_core::game::{Game, Team};
+use meldfelt_core::ids::{GameId, PlayerId};
+use meldfelt_core::rules::RuleSet;
+use meldfelt_core::scoring::RoundEntry;
+use meldfelt_core::store::Store;
 
 use crate::app::App;
 use crate::model::players::RosterSession;
@@ -82,7 +82,7 @@ pub fn play_round(store: &Store, id: GameId, entries: impl Fn(usize) -> RoundEnt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::presets::hand_and_foot;
 
     #[test]
     fn helpers_save_a_game_and_record_rounds() {

@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 APP_NAME="Hand, Knee & Foot"
-BIN=hand-knee-foot
+BIN=meldfelt
 BUNDLE_ID=org.wordsanddeeds.hand-knee-foot
 TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
 OUT=target/macos
@@ -36,7 +36,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/dioxus/Cargo.toml | head -n 
 
 echo "==> Building $VERSION for ${TARGETS[*]}"
 for target in "${TARGETS[@]}"; do
-  cargo build --release --locked -p hkf-dioxus --target "$target"
+  cargo build --release --locked -p meldfelt --target "$target"
 done
 
 rm -rf "$OUT"

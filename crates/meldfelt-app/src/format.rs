@@ -1,6 +1,6 @@
 //! Number formatting for scores.
 
-use hkf_core::Points;
+use meldfelt_core::Points;
 
 /// `4860` → `"4,860"`, `-305` → `"-305"`.
 pub fn points(value: Points) -> String {

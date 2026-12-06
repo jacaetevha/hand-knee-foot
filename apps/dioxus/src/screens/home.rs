@@ -1,7 +1,7 @@
 //! Home: Resume card and New Game (spec §8.1).
 
 use dioxus::prelude::*;
-use hkf_core::game::Game;
+use meldfelt_core::game::Game;
 
 use crate::app::{Route, nav_links};
 use crate::model::format;
@@ -83,7 +83,7 @@ fn ResumeCard(game: Game) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::presets::hand_and_foot;
 
     use crate::testing::{render_route, render_route_full, saved_game, temp_store};
 

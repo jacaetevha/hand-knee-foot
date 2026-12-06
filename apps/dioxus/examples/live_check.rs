@@ -4,7 +4,7 @@
 //! must have its theme's CSS) and switching to a theme. Server-side rendering tests can't catch a blank window
 //! (e.g. a CSP that blocks the Dioxus bridge); this can.
 //!
-//! `cargo run -p hkf-dioxus --example live_check`
+//! `cargo run -p meldfelt --example live_check`
 //!
 //! Prints `LIVE_CHECK ok {...}` and exits 0, or `LIVE_CHECK FAILED {...}` and
 //! exits 1. If the webview never answers within 30 s (the bridge is blocked),
@@ -17,9 +17,9 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use hkf_core::store::Store;
-use hkf_dioxus::app::App;
-use hkf_dioxus::theme::CSP;
+use meldfelt::app::App;
+use meldfelt::theme::CSP;
+use meldfelt_core::store::Store;
 
 const SCRIPT: &str = r#"
 const out = { violations: [] };

@@ -1,8 +1,8 @@
 //! Loading and switching the active theme (spec §7).
 
-use hkf_core::error::{StoreError, ThemeError};
-use hkf_core::store::Store;
-use hkf_core::theme::BUILTIN_THEME_SLUG;
+use meldfelt_core::error::{StoreError, ThemeError};
+use meldfelt_core::store::Store;
+use meldfelt_core::theme::BUILTIN_THEME_SLUG;
 
 /// Switch to `slug` and remember it (spec §7): its CSS, for the active
 /// `<style>`. Nothing is saved if the theme can't be read.

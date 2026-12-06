@@ -1,12 +1,12 @@
 //! A visual-review tool, not a check: writes each screen, with a game in
 //! progress, as a standalone HTML file to open in any browser. Run with
-//! `HKF_SNAPSHOT_DIR=/some/dir cargo test -p hkf-dioxus write_snapshots -- --ignored`.
+//! `HKF_SNAPSHOT_DIR=/some/dir cargo test -p meldfelt write_snapshots -- --ignored`.
 
 use chrono::Utc;
-use hkf_core::book::BookEntry;
-use hkf_core::cards::Rank;
-use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-use hkf_core::scoring::RoundEntry;
+use meldfelt_core::book::BookEntry;
+use meldfelt_core::cards::Rank;
+use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+use meldfelt_core::scoring::RoundEntry;
 
 use crate::model::session::GameSession;
 use crate::testing::{play_round, render_route_full, saved_game, temp_store};
@@ -73,7 +73,7 @@ fn write_snapshots() {
         .unwrap();
     let house = hand_knee_and_foot().duplicate("House rules");
     store
-        .save_preset(&house, &hkf_core::store::Revision::absent())
+        .save_preset(&house, &meldfelt_core::store::Revision::absent())
         .unwrap();
     store
         .import_theme(

@@ -1,10 +1,10 @@
 # Manual smoke test
 
 Run on macOS, Linux and Windows before a release, with a throwaway data folder:
-`HKF_DATA_DIR=<empty folder> cargo run -p hkf-dioxus` (on Windows PowerShell:
-`$env:HKF_DATA_DIR="C:\temp\hkf"; cargo run -p hkf-dioxus`).
+`HKF_DATA_DIR=<empty folder> cargo run -p meldfelt` (on Windows PowerShell:
+`$env:HKF_DATA_DIR="C:\temp\hkf"; cargo run -p meldfelt`).
 
-0. `cargo run -p hkf-dioxus --example live_check` prints `LIVE_CHECK ok`. If it prints
+0. `cargo run -p meldfelt --example live_check` prints `LIVE_CHECK ok`. If it prints
    `LIVE_CHECK FAILED timeout` or the app window is blank, open the webview's devtools
    (right-click → Inspect, in debug builds) and look for Content-Security-Policy errors in
    the console.

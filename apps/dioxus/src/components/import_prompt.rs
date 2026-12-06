@@ -58,10 +58,10 @@ pub fn ImportPrompt(plan: ImportPlan, on_choice: EventHandler<Option<ImportChoic
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use hkf_core::exchange::GameExport;
-    use hkf_core::game::{Game, Team};
-    use hkf_core::ids::PlayerId;
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::exchange::GameExport;
+    use meldfelt_core::game::{Game, Team};
+    use meldfelt_core::ids::PlayerId;
+    use meldfelt_core::presets::hand_and_foot;
 
     use super::*;
 

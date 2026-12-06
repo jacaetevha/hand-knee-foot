@@ -1,10 +1,10 @@
 //! The roster with its revision. Players can be added from anywhere (spec §6).
 
 use chrono::Utc;
-use hkf_core::error::StoreError;
-use hkf_core::ids::PlayerId;
-use hkf_core::roster::Roster;
-use hkf_core::store::{Revision, Store};
+use meldfelt_core::error::StoreError;
+use meldfelt_core::ids::PlayerId;
+use meldfelt_core::roster::Roster;
+use meldfelt_core::store::{Revision, Store};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RosterSession {

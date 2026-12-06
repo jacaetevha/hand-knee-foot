@@ -5,12 +5,12 @@ use std::cmp::Ordering;
 
 use chrono::Utc;
 use dioxus::prelude::*;
-use hkf_core::book::{BookEntry, BookFace, BookField};
-use hkf_core::cards::Rank;
-use hkf_core::error::{Field, GameError, ValidationIssue};
-use hkf_core::ids::GameId;
-use hkf_core::rules::{BookKind, RuleSet};
-use hkf_core::scoring::{BookLine, RoundEntry, RoundScore};
+use meldfelt_core::book::{BookEntry, BookFace, BookField};
+use meldfelt_core::cards::Rank;
+use meldfelt_core::error::{Field, GameError, ValidationIssue};
+use meldfelt_core::ids::GameId;
+use meldfelt_core::rules::{BookKind, RuleSet};
+use meldfelt_core::scoring::{BookLine, RoundEntry, RoundScore};
 
 use crate::app::Route;
 use crate::components::card_counter::CountedPoints;
@@ -491,7 +491,7 @@ fn BookRow(
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
 
     use crate::testing::{render_route, saved_game, temp_store};
 
@@ -511,9 +511,9 @@ mod tests {
 
     #[test]
     fn an_invalid_round_says_why_save_is_disabled_above_the_buttons() {
-        use hkf_core::book::BookEntry;
-        use hkf_core::game::RoundRecord;
-        use hkf_core::scoring::RoundEntry;
+        use meldfelt_core::book::BookEntry;
+        use meldfelt_core::game::RoundRecord;
+        use meldfelt_core::scoring::RoundEntry;
 
         let (_dir, store) = temp_store();
         let mut game = saved_game(&store, hand_knee_and_foot());
@@ -540,9 +540,9 @@ mod tests {
     #[test]
     fn an_invalid_book_outlines_the_control_to_fix() {
         use dioxus::prelude::*;
-        use hkf_core::book::{BookEntry, evaluate_book};
-        use hkf_core::cards::Rank;
-        use hkf_core::scoring::BookLine;
+        use meldfelt_core::book::{BookEntry, evaluate_book};
+        use meldfelt_core::cards::Rank;
+        use meldfelt_core::scoring::BookLine;
 
         fn root() -> Element {
             let book = BookEntry::dirty(Rank::King, 3, 1);
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn the_black_three_control_offers_only_the_counts_the_rules_allow() {
-        use hkf_core::rules::BlackThreeMeld;
+        use meldfelt_core::rules::BlackThreeMeld;
 
         let (_dir, store) = temp_store();
         let game = saved_game(&store, hand_and_foot());
@@ -613,8 +613,8 @@ mod tests {
 
     #[test]
     fn black_three_problems_show_under_the_control_only() {
-        use hkf_core::game::RoundRecord;
-        use hkf_core::scoring::RoundEntry;
+        use meldfelt_core::game::RoundRecord;
+        use meldfelt_core::scoring::RoundEntry;
 
         let (_dir, store) = temp_store();
         let mut game = saved_game(&store, hand_and_foot());
@@ -637,9 +637,9 @@ mod tests {
 
     #[test]
     fn black_threes_the_rules_dont_allow_can_still_be_cleared() {
-        use hkf_core::game::RoundRecord;
-        use hkf_core::rules::BlackThreeMeld;
-        use hkf_core::scoring::RoundEntry;
+        use meldfelt_core::game::RoundRecord;
+        use meldfelt_core::rules::BlackThreeMeld;
+        use meldfelt_core::scoring::RoundEntry;
 
         let (_dir, store) = temp_store();
         let mut rules = hand_and_foot();

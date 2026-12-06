@@ -3,10 +3,10 @@
 //! rules-and-stats spec §5.2).
 
 use dioxus::prelude::*;
-use hkf_core::error::StoreError;
-use hkf_core::ids::PresetId;
-use hkf_core::rules::RuleSet;
-use hkf_core::store::Revision;
+use meldfelt_core::error::StoreError;
+use meldfelt_core::ids::PresetId;
+use meldfelt_core::rules::RuleSet;
+use meldfelt_core::store::Revision;
 
 use crate::app::Route;
 use crate::model::rules_form::summary;
@@ -108,8 +108,8 @@ pub fn Rules() -> Element {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::hand_and_foot;
-    use hkf_core::store::Revision;
+    use meldfelt_core::presets::hand_and_foot;
+    use meldfelt_core::store::Revision;
 
     use crate::testing::{render_route, temp_store};
 

@@ -2,8 +2,8 @@
 
 use chrono::Utc;
 use dioxus::prelude::*;
-use hkf_core::ids::{BookTypeId, PlayerId};
-use hkf_core::roster::Player;
+use meldfelt_core::ids::{BookTypeId, PlayerId};
+use meldfelt_core::roster::Player;
 
 use crate::model::stats::{StatsCells, book_columns, most_played, rules_played, stats_tables};
 use crate::screens::list_games;
@@ -261,11 +261,11 @@ mod tests {
 
     use chrono::Utc;
     use dioxus::prelude::*;
-    use hkf_core::book::BookEntry;
-    use hkf_core::cards::Rank;
-    use hkf_core::presets::hand_and_foot;
-    use hkf_core::scoring::RoundEntry;
-    use hkf_core::store::Store;
+    use meldfelt_core::book::BookEntry;
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::presets::hand_and_foot;
+    use meldfelt_core::scoring::RoundEntry;
+    use meldfelt_core::store::Store;
 
     use super::Players;
     use crate::model::session::GameSession;

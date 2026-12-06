@@ -3,8 +3,8 @@
 
 use chrono::Utc;
 use dioxus::prelude::*;
-use hkf_core::game::{Game, GamePhase};
-use hkf_core::ids::{GameId, TeamId};
+use meldfelt_core::game::{Game, GamePhase};
+use meldfelt_core::ids::{GameId, TeamId};
 
 use crate::app::Route;
 use crate::model::format;
@@ -137,10 +137,10 @@ fn Winner(game: Game) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::book::BookEntry;
-    use hkf_core::cards::Rank;
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-    use hkf_core::scoring::RoundEntry;
+    use meldfelt_core::book::BookEntry;
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::scoring::RoundEntry;
 
     use crate::testing::{play_round, render_route, saved_game, temp_store};
 

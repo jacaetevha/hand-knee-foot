@@ -1,4 +1,4 @@
-//! `hand-knee-foot [--reset-theme] [<game>.hkf ...]`
+//! `meldfelt [--reset-theme] [<game>.hkf ...]`
 //!
 //! `HKF_DATA_DIR=<folder>` uses that folder instead of the OS data folder
 //! (for trying things out without touching real games). `.hkf` paths are
@@ -9,12 +9,12 @@ use std::sync::Arc;
 
 use dioxus::desktop::tao::event::Event;
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
-use hkf_core::exchange::FILE_EXTENSION;
-use hkf_core::store::Store;
-use hkf_dioxus::app::App;
-use hkf_dioxus::menu;
-use hkf_dioxus::opener::Opener;
-use hkf_dioxus::theme::CSP;
+use meldfelt::app::App;
+use meldfelt::menu;
+use meldfelt::opener::Opener;
+use meldfelt::theme::CSP;
+use meldfelt_core::exchange::FILE_EXTENSION;
+use meldfelt_core::store::Store;
 
 fn main() {
     let opened = match std::env::var_os("HKF_DATA_DIR") {
@@ -24,7 +24,7 @@ fn main() {
     let store = match opened {
         Ok(store) => store,
         Err(e) => {
-            eprintln!("hand-knee-foot: can't open the data folder: {e}");
+            eprintln!("meldfelt: can't open the data folder: {e}");
             std::process::exit(1);
         }
     };
@@ -75,7 +75,7 @@ fn is_game_file(path: &Path) -> bool {
 
 /// `--reset-theme`: back to Midnight felt, for a theme that made the app unusable.
 fn reset_theme(store: &Store) {
-    if let Err(e) = hkf_app::theme::reset_theme(store) {
-        eprintln!("hand-knee-foot: couldn't reset the theme: {e}");
+    if let Err(e) = meldfelt_app::theme::reset_theme(store) {
+        eprintln!("meldfelt: couldn't reset the theme: {e}");
     }
 }

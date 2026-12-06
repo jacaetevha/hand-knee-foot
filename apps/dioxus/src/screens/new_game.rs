@@ -2,8 +2,8 @@
 
 use chrono::Utc;
 use dioxus::prelude::*;
-use hkf_core::game::Game;
-use hkf_core::rules::RuleSet;
+use meldfelt_core::game::Game;
+use meldfelt_core::rules::RuleSet;
 
 use crate::components::inputs::Stepper;
 use crate::components::player_picker::PlayerPicker;

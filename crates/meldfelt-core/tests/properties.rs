@@ -1,15 +1,15 @@
 //! Invariants over arbitrary input.
 
 use chrono::Utc;
-use hkf_core::Points;
-use hkf_core::book::{BookEntry, BookFace};
-use hkf_core::cards::{CardValues, Rank};
-use hkf_core::game::{Game, RoundRecord, Team};
-use hkf_core::ids::{PlayerId, TeamId};
-use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-use hkf_core::rules::{BlackThreeMeld, BookKind, RuleSet};
-use hkf_core::scoring::{RoundEntry, score_entry};
-use hkf_core::validate::validate_round;
+use meldfelt_core::Points;
+use meldfelt_core::book::{BookEntry, BookFace};
+use meldfelt_core::cards::{CardValues, Rank};
+use meldfelt_core::game::{Game, RoundRecord, Team};
+use meldfelt_core::ids::{PlayerId, TeamId};
+use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
+use meldfelt_core::rules::{BlackThreeMeld, BookKind, RuleSet};
+use meldfelt_core::scoring::{RoundEntry, score_entry};
+use meldfelt_core::validate::validate_round;
 use proptest::prelude::*;
 use uuid::Uuid;
 

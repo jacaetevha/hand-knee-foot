@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use hkf_core::game::{Team, default_team_name};
-use hkf_core::ids::{PlayerId, PresetId};
-use hkf_core::roster::Roster;
+use meldfelt_core::game::{Team, default_team_name};
+use meldfelt_core::ids::{PlayerId, PresetId};
+use meldfelt_core::roster::Roster;
 
 /// Quick layouts offered as buttons: (label, teams, players per team).
 /// Anything else (5–6 players, uneven teams) is built with add/remove team

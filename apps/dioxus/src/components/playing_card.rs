@@ -4,8 +4,8 @@
 //! decoration, and screen readers get the rank alone.
 
 use dioxus::prelude::*;
-use hkf_core::book::BookFace;
-use hkf_core::cards::Rank;
+use meldfelt_core::book::BookFace;
+use meldfelt_core::cards::Rank;
 
 /// U+FE0E asks for the text glyph, so no platform draws an emoji heart.
 const SUITS: [(&str, bool); 4] = [

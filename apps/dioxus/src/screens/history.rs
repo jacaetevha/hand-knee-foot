@@ -1,8 +1,8 @@
 //! History: every saved game, newest first; open or delete (spec §8.6).
 
 use dioxus::prelude::*;
-use hkf_core::error::StoreError;
-use hkf_core::ids::GameId;
+use meldfelt_core::error::StoreError;
+use meldfelt_core::ids::GameId;
 
 use crate::app::Route;
 use crate::model::history::{HistoryRow, history_rows};
@@ -102,7 +102,7 @@ fn HistoryCard(
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::hand_and_foot;
+    use meldfelt_core::presets::hand_and_foot;
 
     use crate::testing::{render_route, saved_game, temp_store};
 

@@ -1,13 +1,13 @@
 //! The Score Round form's state: one editable `RoundEntry` per team.
-//! Scoring and validation always come from `hkf-core`.
+//! Scoring and validation always come from `meldfelt-core`.
 
-use hkf_core::Points;
-use hkf_core::book::{BookEntry, BookFace};
-use hkf_core::error::{Field, ValidationIssue};
-use hkf_core::ids::TeamId;
-use hkf_core::rules::{BlackThreeMeld, RuleSet};
-use hkf_core::scoring::{RoundEntry, RoundScore, score_entry};
-use hkf_core::validate::validate_round;
+use meldfelt_core::Points;
+use meldfelt_core::book::{BookEntry, BookFace};
+use meldfelt_core::error::{Field, ValidationIssue};
+use meldfelt_core::ids::TeamId;
+use meldfelt_core::rules::{BlackThreeMeld, RuleSet};
+use meldfelt_core::scoring::{RoundEntry, RoundScore, score_entry};
+use meldfelt_core::validate::validate_round;
 
 use crate::model::format;
 
@@ -160,8 +160,8 @@ pub fn went_down_first_label(bonus: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hkf_core::cards::Rank;
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::cards::Rank;
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
 
     fn teams() -> Vec<TeamId> {
         vec![TeamId::new(), TeamId::new()]

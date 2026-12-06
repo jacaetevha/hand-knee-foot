@@ -2,7 +2,7 @@
 //! summary per rule set and the labels for book kinds and piles. The edits a
 //! rule editor makes stay in each app.
 
-use hkf_core::rules::{BookKind, Pile, RuleSet};
+use meldfelt_core::rules::{BookKind, Pile, RuleSet};
 
 pub fn pile_label(pile: Pile) -> &'static str {
     match pile {
@@ -46,7 +46,7 @@ pub fn summary(rules: &RuleSet) -> String {
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
+    use meldfelt_core::presets::{hand_and_foot, hand_knee_and_foot};
 
     use super::*;
 
