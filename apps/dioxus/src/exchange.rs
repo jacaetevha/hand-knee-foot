@@ -6,6 +6,7 @@ use std::path::Path;
 use chrono::Local;
 use dioxus::prelude::*;
 use dioxus::router::Navigator;
+use hkf_core::error::ExchangeError;
 use hkf_core::exchange::{FILE_EXTENSION, export_file_name, export_game};
 use hkf_core::ids::GameId;
 
@@ -70,6 +71,10 @@ pub fn import_file(mut app: AppState, nav: Navigator, path: &Path) {
     }
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
+        // Not UTF-8 text, so not one of ours.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            return app.error(ExchangeError::NotAGameFile.to_string());
+        }
         Err(e) => return app.error(format!("Couldn't read {name}: {e}")),
     };
     let planned = plan_import(&app.store(), &app.roster.peek().roster, &text);

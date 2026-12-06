@@ -20,8 +20,9 @@ OUT=target/macos
 die() { echo "package-macos: $*" >&2; exit 1; }
 
 [[ "$(uname)" == Darwin ]] || die "this builds a Mac app; run it on macOS"
-for tool in rsvg-convert iconutil lipo hdiutil plutil codesign ditto; do
+for tool in rustup cargo rsvg-convert iconutil lipo hdiutil plutil codesign ditto; do
   command -v "$tool" >/dev/null || {
+    [[ $tool == rustup || $tool == cargo ]] && die "$tool not found (install Rust from https://rustup.rs)"
     [[ $tool == rsvg-convert ]] && die "rsvg-convert not found (brew install librsvg)"
     die "$tool not found (install the Xcode command line tools: xcode-select --install)"
   }

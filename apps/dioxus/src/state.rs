@@ -33,7 +33,8 @@ pub struct AppState {
     pub toasts: Signal<Vec<Toast>>,
     /// An import waiting for "Replace yours / Keep both / Cancel".
     pub pending_import: Signal<Option<ImportPlan>>,
-    /// Bumped by every import, so an open Scoreboard reloads (see Step 1b).
+    /// Bumped by every import, so an open Scoreboard reloads (see
+    /// `Scoreboard` in screens/scoreboard.rs).
     pub imports: Signal<u64>,
     /// How many conflict dialogs are showing (each counts itself in while
     /// mounted); see [`AppState::modal_open`].

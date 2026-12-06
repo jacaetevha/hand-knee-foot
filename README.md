@@ -53,10 +53,11 @@ Application" certificate) and `NOTARY_PROFILE` (from `xcrun notarytool store-cre
 ## Sending a game to someone
 
 File › Export Game… (⌘E, or Ctrl+E on Windows and Linux) saves the game on screen as a
-`.hkf` file to attach to an email. The other person opens it with File › Import Game… (⌘O),
-or by double-clicking it on a Mac where the app is installed. Players are matched to their
-player list by name; anyone missing is added. If they already have the game, they can
-replace their copy or keep both (Keep both is the default, and loses nothing).
+`.hkf` file to attach to an email. The other person opens it with File › Import Game… (⌘O,
+or Ctrl+O on Windows and Linux), or by double-clicking it on a Mac where the app is
+installed. Players are matched to their player list by name; anyone missing is added. If
+they already have the game, they can replace their copy or keep both (Keep both is the
+default, and loses nothing).
 
 Import is unavailable while scoring a round or editing rules: finish or cancel first.
 
