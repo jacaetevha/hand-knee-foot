@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ExchangeError;
@@ -75,6 +75,22 @@ pub fn export_game(game: &Game, roster: &Roster) -> Result<String, ExchangeError
         data: &data,
     })
     .map_err(|e| ExchangeError::Invalid(e.to_string()))
+}
+
+/// Suggested file name: "Kim & Jason vs Pat & Lee – 2026-12-05.hkf", without
+/// characters some systems don't allow in file names. `date` is the local
+/// date the game was created.
+pub fn export_file_name(game: &Game, date: NaiveDate) -> String {
+    let teams: Vec<&str> = game.teams.iter().map(|t| t.name.as_str()).collect();
+    let title: String = teams
+        .join(" vs ")
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .filter(|c| !c.is_control())
+        .collect();
+    let title = title.trim();
+    let title = if title.is_empty() { "Game" } else { title };
+    format!("{title} – {date}.{FILE_EXTENSION}")
 }
 
 /// Read a game file. Refuses other files, newer versions, and games whose
@@ -337,5 +353,18 @@ pub(crate) mod tests {
             adopt_players(&export, &receiver(), now()),
             Err(ExchangeError::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn file_name_is_the_teams_and_date_without_unsafe_characters() {
+        let (mut game, _) = game_and_roster();
+        let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 5).unwrap();
+        assert_eq!(
+            export_file_name(&game, date),
+            "Kim & Jason vs Pat & Lee – 2026-12-05.hkf"
+        );
+        game.teams[0].name = "A/B: \"C\"".into();
+        game.teams[1].name = "D|E?".into();
+        assert_eq!(export_file_name(&game, date), "AB C vs DE – 2026-12-05.hkf");
     }
 }
