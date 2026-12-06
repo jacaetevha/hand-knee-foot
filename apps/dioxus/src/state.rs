@@ -8,6 +8,7 @@ use hkf_core::roster::Roster;
 use hkf_core::store::Store;
 use hkf_core::theme::BUILTIN_THEME_SLUG;
 
+use crate::model::import::ImportPlan;
 use crate::model::players::RosterSession;
 use crate::theme;
 
@@ -30,6 +31,10 @@ pub struct AppState {
     pub active_theme: Signal<String>,
     pub theme_css: Signal<String>,
     pub toasts: Signal<Vec<Toast>>,
+    /// An import waiting for "Replace yours / Keep both / Cancel".
+    pub pending_import: Signal<Option<ImportPlan>>,
+    /// Bumped by every import, so an open Scoreboard reloads (see Step 1b).
+    pub imports: Signal<u64>,
     next_toast: Signal<u64>,
     /// Some notices are worth saying once per run, not on every visit to Home.
     pub warned_newer_games: Signal<bool>,
@@ -87,6 +92,8 @@ impl AppState {
             active_theme: Signal::new(active),
             theme_css: Signal::new(css),
             toasts: Signal::new(Vec::new()),
+            pending_import: Signal::new(None),
+            imports: Signal::new(0),
             next_toast: Signal::new(0),
             warned_newer_games: Signal::new(false),
             warned_newer_presets: Signal::new(false),

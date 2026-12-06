@@ -11,8 +11,23 @@ use crate::model::session::{player_names, round_progress, team_label};
 use crate::screens::{ConflictResolver, LoadFailed, use_game};
 use crate::state::use_app;
 
+/// Remounts the screen for another game or after an import: `use_game`
+/// loads once per mounted screen. The key must be on a child in a list:
+/// Dioxus compares keys only between list siblings, never on a component's
+/// root node, so don't "simplify" the `for` away.
 #[component]
 pub fn Scoreboard(id: GameId) -> Element {
+    let imports = use_app().imports;
+    let key = format!("{id}-{imports}");
+    rsx! {
+        for key in std::iter::once(key) {
+            ScoreboardScreen { key: "{key}", id }
+        }
+    }
+}
+
+#[component]
+fn ScoreboardScreen(id: GameId) -> Element {
     let app = use_app();
     let handle = use_game(id);
     let mut confirm_finish = use_signal(|| false);

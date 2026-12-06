@@ -390,4 +390,8 @@ label.button:focus-within { box-shadow: var(--focus-ring); }
 
 .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; padding: var(--space-5); }
 .dialog { max-width: 520px; width: 100%; }
+.compare { border-collapse: collapse; margin-block: var(--space-3); }
+.compare th, .compare td { padding: var(--space-1) var(--space-4) var(--space-1) 0; text-align: left; }
+.compare thead th { color: var(--text-muted); font-weight: 600; }
+.compare tbody th { color: var(--text-muted); font-weight: 400; }
 .round-total { font-family: var(--font-display); font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }

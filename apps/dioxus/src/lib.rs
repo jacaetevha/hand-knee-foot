@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod components;
+pub mod exchange;
 pub mod model;
 pub mod opener;
 pub mod os;

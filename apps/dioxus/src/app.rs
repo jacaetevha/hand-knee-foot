@@ -1,10 +1,14 @@
 //! The root component, routes and the shell around every screen.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use dioxus::prelude::*;
 use hkf_core::store::Store;
 
+use crate::components::import_prompt::ImportPrompt;
+use crate::exchange;
+use crate::opener::Opener;
 use crate::state::{AppState, use_app};
 use crate::theme::{BASE_CSS, FONT_FACES};
 
@@ -25,6 +29,10 @@ pub fn Shell() -> Element {
     // Editing screens have their own Cancel, which asks before discarding;
     // a nav link there would drop the edits in one click.
     let editing = use_route::<Route>().is_editing();
+    // Only in a real window: SSR tests have none.
+    let opener = try_use_context::<Arc<Opener>>();
+    let pending = app.pending_import.read().clone();
+    let nav = use_navigator();
     let brand = rsx! {
         span { class: "suits",
             span { class: "suit-black", "♠" }
@@ -59,6 +67,21 @@ pub fn Shell() -> Element {
             }
             Outlet::<Route> {}
             Toasts {}
+            if let Some(plan) = pending {
+                ImportPrompt {
+                    plan: plan.clone(),
+                    on_choice: move |choice| {
+                        let mut app = app;
+                        app.pending_import.set(None);
+                        if let Some(choice) = choice {
+                            exchange::finish_import(app, nav, &plan, choice);
+                        }
+                    },
+                }
+            }
+            if let Some(opener) = opener {
+                OpenFiles { opener }
+            }
         }
     }
 }
@@ -101,6 +124,25 @@ pub fn NotFound(segments: Vec<String>) -> Element {
             }
         }
     }
+}
+
+/// Feeds files opened from outside (Finder, command line) into Import.
+#[component]
+fn OpenFiles(opener: Arc<Opener>) -> Element {
+    let app = use_app();
+    let nav = use_navigator();
+    let files = use_coroutine(move |mut rx: UnboundedReceiver<PathBuf>| async move {
+        while let Ok(path) = rx.recv().await {
+            exchange::import_file(app, nav, &path);
+        }
+    });
+    use_hook(move || {
+        let tx = files.tx();
+        opener.connect(Box::new(move |path| {
+            let _ = tx.unbounded_send(path);
+        }));
+    });
+    rsx! {}
 }
 
 #[cfg(test)]

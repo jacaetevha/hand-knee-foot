@@ -38,6 +38,13 @@ impl Opener {
     }
 }
 
+impl PartialEq for Opener {
+    /// One opener per app: compare by address.
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
