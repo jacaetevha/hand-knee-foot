@@ -4,6 +4,7 @@
 
 pub mod format;
 pub mod history;
+pub mod import;
 pub mod players;
 pub mod rules_form;
 pub mod session;
