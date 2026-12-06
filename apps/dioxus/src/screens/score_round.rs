@@ -142,25 +142,32 @@ pub fn ScoreRound(id: GameId, index: usize) -> Element {
                         }
                     }
                 }
-                div { class: "row spread",
-                    if confirm_cancel() {
-                        span { class: "muted", "Discard this round's entries?" }
-                        button { class: "danger", onclick: move |_| { nav.push(Route::Scoreboard { id }); }, "Discard" }
-                        button { onclick: move |_| confirm_cancel.set(false), "Keep editing" }
-                    } else {
-                        button {
-                            class: "ghost",
-                            onclick: move |_| {
-                                if dirty {
-                                    confirm_cancel.set(true);
-                                } else {
-                                    nav.push(Route::Scoreboard { id });
-                                }
-                            },
-                            "Cancel"
+                div { class: "stack header-actions",
+                    if !can_save {
+                        span { class: "error",
+                            if issues.len() == 1 { "Fix 1 problem to save" } else { "Fix {issues.len()} problems to save" }
                         }
                     }
-                    button { class: "primary big", disabled: !can_save, onclick: save, "Save round" }
+                    div { class: "row spread",
+                        if confirm_cancel() {
+                            span { class: "muted", "Discard this round's entries?" }
+                            button { class: "danger", onclick: move |_| { nav.push(Route::Scoreboard { id }); }, "Discard" }
+                            button { onclick: move |_| confirm_cancel.set(false), "Keep editing" }
+                        } else {
+                            button {
+                                class: "ghost",
+                                onclick: move |_| {
+                                    if dirty {
+                                        confirm_cancel.set(true);
+                                    } else {
+                                        nav.push(Route::Scoreboard { id });
+                                    }
+                                },
+                                "Cancel"
+                            }
+                        }
+                        button { class: "primary big", disabled: !can_save, onclick: save, "Save round" }
+                    }
                 }
             }
             if !rules.notes.is_empty() {
@@ -462,6 +469,26 @@ mod tests {
         // An empty round is valid, so Save starts enabled.
         assert!(html.contains("Save round"), "{html}");
         assert!(!html.contains(r#"class="primary big" disabled"#), "{html}");
+    }
+
+    #[test]
+    fn an_invalid_round_says_why_save_is_disabled_above_the_buttons() {
+        use hkf_core::book::BookEntry;
+        use hkf_core::game::RoundRecord;
+        use hkf_core::scoring::RoundEntry;
+
+        let (_dir, store) = temp_store();
+        let mut game = saved_game(&store, hand_knee_and_foot());
+        // Two all-Joker wild books need 14 Jokers; 4 players' decks have fewer.
+        let mut entries: Vec<RoundEntry> =
+            game.team_ids().into_iter().map(RoundEntry::empty).collect();
+        entries[0].books = vec![BookEntry::wild(0, 7), BookEntry::wild(0, 7)];
+        game.rounds.push(RoundRecord { entries });
+        store.save_game_overwrite(&game).unwrap();
+
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(html.contains(r#"class="primary big" disabled"#), "{html}");
+        assert!(html.contains("Fix 2 problems to save"), "{html}");
     }
 
     #[test]
