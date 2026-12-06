@@ -88,7 +88,8 @@ webview's focused field, so adding them could break shortcuts that work today.
   RoundSummary) and exports the game as saved; a round being entered is not included.
 - **About:** the standard macOS panel; muda's About dialog on Windows/Linux, with name, version
   and a one-line description.
-- **Settings…** navigates to Settings.
+- **Settings…** navigates to Settings, except on editing screens (ScoreRound, RuleEditor),
+  where it does nothing, like the hidden nav links. Import is refused there with a toast.
 
 ## 5. Game exchange
 
@@ -110,8 +111,9 @@ local date, with characters invalid in file names on any OS removed.
 
 - `export_game(&Game, &Roster) -> Result<String, ExchangeError>` (a team player missing from the
   roster is an error; it can't happen for saved games).
-- `parse_export(&str) -> Result<GameExport, ExchangeError>`. Refuses: invalid JSON or wrong
-  shape (`NotAGameFile`), a different `kind` (`NotAGameFile`), `schema_version` above
+- `parse_export(&str) -> Result<GameExport, ExchangeError>`. Refuses: invalid JSON, no `kind`
+  or a different one (`NotAGameFile`); the right `kind` with a damaged `data` (`Invalid`, with
+  the detail); `schema_version` above
   `SCHEMA_VERSION` (`NewerVersion`), a team player missing from `players`, or an empty name
   (`Invalid`).
 - `adopt_players(&GameExport, &Roster, now) -> Adopted { game, roster, added: Vec<String> }`.
@@ -125,11 +127,11 @@ local date, with characters invalid in file names on any OS removed.
 
 ### 5.3 App logic: `crates/hkf-app/src/import.rs`
 
-- `plan_import(&Store, text) -> Result<ImportPlan, String>`: parse, adopt players against the
-  current roster, and look up a local game with the same id. The plan holds the adopted game, the
-  new roster, names of players to add, and `existing: Option<Existing>` (rounds played,
-  `updated_at`, finished) plus `identical`: the adopted game `==` the local game (whole `Game`,
-  `updated_at` included).
+- `plan_import(&Store, &Roster, text) -> Result<ImportPlan, String>`: parse, adopt players
+  against the given roster, and look up a local game with the same id. The plan holds the parsed
+  export, the adopted game, names of players to add, and `existing: Option<Game>`;
+  `ImportPlan::identical()` is the adopted game `==` the local game (whole `Game`, `updated_at`
+  included). `summary(&Game)` gives what the prompt shows (rounds played, last updated, finished).
 - `apply_import(&Store, ImportPlan, ImportChoice) -> Result<GameId, String>` with `ImportChoice`
   `New`, `Replace` or `KeepBoth`. Saves the roster first through `RosterSession::change`, whose
   closure re-runs `adopt_players` against the roster it is given (so a roster changed elsewhere
@@ -138,7 +140,8 @@ local date, with characters invalid in file names on any OS removed.
   `KeepBoth` create it (`KeepBoth` with a fresh `GameId`), `Replace` overwrites. If the game
   save fails, the only leftover is unused players, never a game with unknown players.
 - A `Replace` of a game open elsewhere is handled by the existing revision conflict flow on
-  that screen.
+  that screen. In this window, `Scoreboard` remounts (keyed on the game id and an import
+  counter in app state), because a screen loads its game once when it mounts.
 
 ### 5.4 UI
 

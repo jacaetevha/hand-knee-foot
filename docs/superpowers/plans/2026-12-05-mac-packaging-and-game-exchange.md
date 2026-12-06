@@ -547,7 +547,7 @@ with
     ) -> Result<T, String> {
 ```
 
-`RosterError` is still used by `find_or_add` (its closure returns `Result<_, RosterError>`), so keep the import.
+Then change the import `use hkf_core::error::{RosterError, StoreError};` to `use hkf_core::error::StoreError;`: the signature was the only place naming `RosterError`, and an unused import fails clippy.
 
 - [ ] **Step 2: Run everything that uses it.**
 
@@ -980,7 +980,7 @@ mod tests {
 
 Add `pub mod opener;` to `apps/dioxus/src/lib.rs` after `pub mod model;`.
 
-- [ ] **Step 2: Run.** `cargo test -p hkf-dioxus game_screens_know_their_game paths_wait` → 2 PASS; `cargo test -p hkf-dioxus` all PASS.
+- [ ] **Step 2: Run.** `cargo test -p hkf-dioxus game_screens_know_their_game` and `cargo test -p hkf-dioxus paths_wait` → 1 PASS each; `cargo test -p hkf-dioxus` all PASS.
 
 - [ ] **Step 3: Commit.**
 
@@ -994,7 +994,8 @@ git commit -m "feat(dioxus): routes know their game; a queue for files opened fr
 ### Task 7: Import prompt and the export/import glue
 
 **Files:**
-- Modify: `apps/dioxus/src/state.rs` (new field)
+- Modify: `apps/dioxus/src/state.rs` (new fields)
+- Modify: `apps/dioxus/src/screens/scoreboard.rs` (remount after an import)
 - Create: `apps/dioxus/src/exchange.rs`
 - Create: `apps/dioxus/src/components/import_prompt.rs`
 - Modify: `apps/dioxus/src/components/mod.rs` (add `pub mod import_prompt;`)
@@ -1009,7 +1010,25 @@ git commit -m "feat(dioxus): routes know their game; a queue for files opened fr
     pub pending_import: Signal<Option<ImportPlan>>,
 ```
 
-and in `AppState::load`'s struct literal: `pending_import: Signal::new(None),`.
+    /// Bumped by every import, so an open Scoreboard reloads (see Step 1b).
+    pub imports: Signal<u64>,
+```
+
+and in `AppState::load`'s struct literal: `pending_import: Signal::new(None),` and `imports: Signal::new(0),`.
+
+- [ ] **Step 1b: Scoreboard reloads after an import.** `use_game` loads a game once per mounted screen, and the router doesn't remount `Scoreboard` when only its `id` changes. So without this, importing game B while game A's scoreboard is open would show A under B's URL, and "Replace yours" on the open game would keep showing the old rounds. In `apps/dioxus/src/screens/scoreboard.rs`, rename the existing component `Scoreboard` to `ScoreboardScreen` (and make it private: `fn ScoreboardScreen`), then add above it:
+
+```rust
+/// Remounts the screen for another game or after an import: `use_game`
+/// loads once per mounted screen.
+#[component]
+pub fn Scoreboard(id: GameId) -> Element {
+    let imports = use_app().imports;
+    rsx! { ScoreboardScreen { key: "{id}-{imports}", id } }
+}
+```
+
+`cargo test -p hkf-dioxus` must still pass unchanged (routes and every existing scoreboard test go through the wrapper). SSR tests render once, so the remount itself is checked by hand in Task 8 Step 3 and smoke test 21.
 
 - [ ] **Step 2: Write the prompt with a failing render test.** Create `apps/dioxus/src/components/import_prompt.rs`:
 
@@ -1189,6 +1208,7 @@ pub fn import_file(mut app: AppState, nav: Navigator, path: &Path) {
         Err(message) => return app.error(message),
     };
     if plan.identical() {
+        app.imports += 1;
         nav.push(Route::Scoreboard { id: plan.game.id });
         app.info("Already up to date.");
     } else if plan.existing.is_some() {
@@ -1207,6 +1227,7 @@ pub fn finish_import(mut app: AppState, nav: Navigator, plan: &ImportPlan, choic
     app.roster.set(roster);
     match result {
         Ok(imported) => {
+            app.imports += 1;
             nav.push(Route::Scoreboard { id: imported.id });
             app.info(imported_message(&plan.title(), imported.added.len()));
         }
@@ -1314,7 +1335,7 @@ impl PartialEq for Opener {
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add apps/dioxus/src/state.rs apps/dioxus/src/exchange.rs apps/dioxus/src/components/import_prompt.rs apps/dioxus/src/components/mod.rs apps/dioxus/src/lib.rs apps/dioxus/src/app.rs apps/dioxus/src/opener.rs shared/theme/base.css
+git add apps/dioxus/src/state.rs apps/dioxus/src/screens/scoreboard.rs apps/dioxus/src/exchange.rs apps/dioxus/src/components/import_prompt.rs apps/dioxus/src/components/mod.rs apps/dioxus/src/lib.rs apps/dioxus/src/app.rs apps/dioxus/src/opener.rs shared/theme/base.css
 git commit -m "feat(dioxus): import games from files, asking before replacing a copy"
 ```
 
@@ -1440,7 +1461,7 @@ fn action(action: Action, label: &'static str, shortcut: &'static str) -> Entry 
     }
 }
 
-fn std(item: Standard) -> Entry {
+fn standard_entry(item: Standard) -> Entry {
     Entry::Standard(item, None)
 }
 
@@ -1458,36 +1479,36 @@ pub fn layout(platform: Platform) -> Vec<Section> {
             Section {
                 title: APP_NAME,
                 entries: vec![
-                    std(About),
+                    standard_entry(About),
                     Entry::Separator,
                     settings,
                     Entry::Separator,
-                    std(Hide),
-                    std(HideOthers),
-                    std(ShowAll),
+                    standard_entry(Hide),
+                    standard_entry(HideOthers),
+                    standard_entry(ShowAll),
                     Entry::Separator,
-                    std(Quit),
+                    standard_entry(Quit),
                 ],
             },
             Section {
                 title: "File",
-                entries: vec![import, export, Entry::Separator, std(CloseWindow)],
+                entries: vec![import, export, Entry::Separator, standard_entry(CloseWindow)],
             },
             Section {
                 title: "Edit",
                 entries: vec![
-                    std(Undo),
-                    std(Redo),
+                    standard_entry(Undo),
+                    standard_entry(Redo),
                     Entry::Separator,
-                    std(Cut),
-                    std(Copy),
-                    std(Paste),
-                    std(SelectAll),
+                    standard_entry(Cut),
+                    standard_entry(Copy),
+                    standard_entry(Paste),
+                    standard_entry(SelectAll),
                 ],
             },
             Section {
                 title: "Window",
-                entries: vec![std(Minimize), std(Zoom), std(Fullscreen)],
+                entries: vec![standard_entry(Minimize), standard_entry(Zoom), standard_entry(Fullscreen)],
             },
         ],
         Platform::Windows => vec![
@@ -1615,8 +1636,11 @@ pub fn MenuBridge() -> Element {
                     spawn(exchange::export(app, id));
                 }
             }
+            // Like the hidden nav: leaving an editing screen would drop its edits.
             Some(Action::Settings) => {
-                nav.push(Route::Settings {});
+                if !dioxus::router::router().current::<Route>().is_editing() {
+                    nav.push(Route::Settings {});
+                }
             }
             Some(Action::Quit) => dioxus::desktop::window().close(),
             None => {}
@@ -1783,7 +1807,7 @@ Expected: success.
 Run: `cargo run -p hkf-dioxus --example live_check`
 Expected: `LIVE_CHECK ok …` (the example builds its own window without the menu; it proves the shell still renders).
 
-Manual (macOS): `HKF_DATA_DIR=/tmp/hkf-menu cargo run -p hkf-dioxus`. The menu bar shows Hand, Knee & Foot / File / Edit / Window. File › Export Game… is grey on Home and enabled on a game's scoreboard. ⌘, opens Settings. ⌘C/⌘V work in a score field. Export a game, then `cargo run -p hkf-dioxus -- "/path/to/that file.hkf"` with a fresh `HKF_DATA_DIR`: the game opens with a toast saying it was imported.
+Manual (macOS): `HKF_DATA_DIR=/tmp/hkf-menu cargo run -p hkf-dioxus`. The menu bar shows Hand, Knee & Foot / File / Edit / Window. File › Export Game… is grey on Home and enabled on a game's scoreboard. ⌘, opens Settings (and does nothing while scoring a round). ⌘C/⌘V work in a score field. Export a game, then `cargo run -p hkf-dioxus -- "/path/to/that file.hkf"` with a fresh `HKF_DATA_DIR`: the game opens with a toast saying it was imported.
 
 - [ ] **Step 4: Commit.**
 
@@ -1854,7 +1878,7 @@ git commit -m "feat(dioxus): native menus with Import (⌘O) and Export (⌘E); 
 </svg>
 ```
 
-- [ ] **Step 2: Render and look at it.**
+- [ ] **Step 2: Render and look at it.** `rsvg-convert` is installed on the user's Mac (Homebrew). If it's missing on the machine you're on, ask before `brew install librsvg`.
 
 ```bash
 rsvg-convert -w 512 -h 512 assets/icon/icon.svg -o assets/icon/icon-512.png
@@ -2054,7 +2078,7 @@ git commit -m "build: package the Mac app as a universal .app in a .dmg"
 
 - [ ] **Step 1: README.** After the "Run it" section's options list, add:
 
-```markdown
+````markdown
 - `hand-knee-foot <file>.hkf` imports a game file when the app starts.
 
 ## Package for Mac
@@ -2082,7 +2106,7 @@ File › Export Game… (⌘E, or Ctrl+E on Windows and Linux) saves the game on
 or by double-clicking it on a Mac where the app is installed. Players are matched to their
 player list by name; anyone missing is added. If they already have the game, they can
 replace their copy or keep both.
-```
+````
 
 - [ ] **Step 2: Smoke test.** Append to `docs/smoke-test.md`:
 
