@@ -6,14 +6,15 @@
 //! ```
 //! No I/O here: the app reads and writes the files.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ExchangeError;
 use crate::game::Game;
 use crate::ids::PlayerId;
-use crate::roster::Roster;
+use crate::roster::{Player, Roster};
 use crate::store::SCHEMA_VERSION;
 
 /// File extension of a game file, without the dot.
@@ -111,6 +112,71 @@ pub fn parse_export(text: &str) -> Result<GameExport, ExchangeError> {
         )));
     }
     Ok(export)
+}
+
+/// The imported game with local player ids, and the roster to save with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adopted {
+    pub game: Game,
+    pub roster: Roster,
+    /// Names of the players added to the roster.
+    pub added: Vec<String>,
+}
+
+/// Map the file's players onto `roster` (spec §5.2): an active player with
+/// the same name (any case), else an archived one (it stays archived), else
+/// a new player. Each local player is used at most once.
+pub fn adopt_players(
+    export: &GameExport,
+    roster: &Roster,
+    now: DateTime<Utc>,
+) -> Result<Adopted, ExchangeError> {
+    let mut roster = roster.clone();
+    let mut used = HashSet::new();
+    let mut local_ids = HashMap::new();
+    let mut added = Vec::new();
+    for player in &export.players {
+        let name = player.name.trim();
+        let found = roster
+            .find_active_by_name(name)
+            .or_else(|| find_archived(&roster, name))
+            .map(|p| p.id);
+        let id = match found {
+            Some(id) => id,
+            None => {
+                let id = roster
+                    .add(name, now)
+                    .map_err(|e| ExchangeError::Invalid(e.to_string()))?;
+                added.push(name.to_string());
+                id
+            }
+        };
+        if !used.insert(id) {
+            return Err(ExchangeError::Invalid(format!(
+                "two players in this game match “{name}” here"
+            )));
+        }
+        local_ids.insert(player.id, id);
+    }
+    let mut game = export.game.clone();
+    for id in game.teams.iter_mut().flat_map(|t| &mut t.players) {
+        *id = *local_ids.get(id).ok_or_else(|| {
+            ExchangeError::Invalid(format!("player {id} has no name in the file"))
+        })?;
+    }
+    Ok(Adopted {
+        game,
+        roster,
+        added,
+    })
+}
+
+fn find_archived<'a>(roster: &'a Roster, name: &str) -> Option<&'a Player> {
+    let name = name.to_lowercase();
+    roster
+        .players
+        .iter()
+        .find(|p| p.archived && p.name.to_lowercase() == name)
 }
 
 #[cfg(test)]
@@ -211,6 +277,64 @@ pub(crate) mod tests {
         .unwrap();
         assert!(matches!(
             parse_export(&missing),
+            Err(ExchangeError::Invalid(_))
+        ));
+    }
+
+    /// A receiver's roster: "kim" (different case), an archived Pat, and Max.
+    fn receiver() -> Roster {
+        let mut roster = Roster::default();
+        roster.add("kim", now()).unwrap();
+        let pat = roster.add("Pat", now()).unwrap();
+        roster.set_archived(pat, true).unwrap();
+        roster.add("Max", now()).unwrap();
+        roster
+    }
+
+    fn sent() -> GameExport {
+        let (game, roster) = game_and_roster();
+        parse_export(&export_game(&game, &roster).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn adopt_matches_by_name_and_adds_the_rest() {
+        let export = sent();
+        let mine = receiver();
+        let adopted = adopt_players(&export, &mine, now()).unwrap();
+        assert_eq!(adopted.added, ["Jason", "Lee"]);
+        let kim = mine.find_active_by_name("Kim").unwrap().id;
+        let pat = mine.players.iter().find(|p| p.name == "Pat").unwrap().id;
+        assert_eq!(adopted.game.teams[0].players[0], kim);
+        assert_eq!(
+            adopted.game.teams[1].players[0], pat,
+            "archived Pat is reused"
+        );
+        assert!(
+            adopted.roster.get(pat).unwrap().archived,
+            "and stays archived"
+        );
+        for id in adopted.game.teams.iter().flat_map(|t| &t.players) {
+            assert!(adopted.roster.get(*id).is_some(), "{id} is in the roster");
+        }
+        assert_eq!(adopted.roster.players.len(), mine.players.len() + 2);
+    }
+
+    #[test]
+    fn a_game_sent_back_maps_onto_the_original_players() {
+        let (game, roster) = game_and_roster();
+        let export = parse_export(&export_game(&game, &roster).unwrap()).unwrap();
+        let adopted = adopt_players(&export, &roster, now()).unwrap();
+        assert!(adopted.added.is_empty());
+        assert_eq!(adopted.game, game);
+        assert_eq!(adopted.roster, roster);
+    }
+
+    #[test]
+    fn adopt_refuses_two_players_matching_one() {
+        let mut export = sent();
+        export.players[1].name = " KIM ".into();
+        assert!(matches!(
+            adopt_players(&export, &receiver(), now()),
             Err(ExchangeError::Invalid(_))
         ));
     }
