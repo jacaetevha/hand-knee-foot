@@ -192,8 +192,11 @@ mod tests {
             went_down_first: true,
             ..RoundEntry::empty(TeamId::new())
         };
-        assert_eq!(score_entry(&hand_and_foot(), &entry).total, 0);
+        assert_eq!(score_entry(&hand_and_foot(), &entry).total, 100);
         assert_eq!(score_entry(&hand_knee_and_foot(), &entry).total, 100);
+        let mut no_bonus = hand_and_foot();
+        no_bonus.going_down_first_bonus = 0;
+        assert_eq!(score_entry(&no_bonus, &entry).total, 0);
     }
 
     #[test]

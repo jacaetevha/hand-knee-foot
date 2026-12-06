@@ -70,7 +70,7 @@ fn hand_and_foot_full_game() {
         (1245, 465),
     );
     // R2 A: 410 (dirty Q, 1 joker) + 40 − 210 = 240
-    //    B: 535 + 570 + 120 + 100 (out) = 1325
+    //    B: 535 + 380 (dirty 9, one 2: 300 + 60 + 20) + 120 + 100 (out) + 100 (first) = 1235
     play(
         &mut game,
         RoundEntry {
@@ -80,14 +80,19 @@ fn hand_and_foot_full_game() {
             ..RoundEntry::empty(a)
         },
         RoundEntry {
-            books: vec![BookEntry::clean(Rank::Four), BookEntry::clean(Rank::Nine)],
+            books: vec![
+                BookEntry::clean(Rank::Four),
+                BookEntry::dirty(Rank::Nine, 1, 0),
+            ],
             other_table_points: 120,
             went_out: true,
+            went_down_first: true,
             ..RoundEntry::empty(b)
         },
-        (240, 1325),
+        (240, 1235),
     );
-    // R3 A: 570 + 535 + 380 (dirty 5, three 2s) + 200 (2 red 3s) + 100 (out) = 1785
+    // R3 A: 570 + 535 + 380 (dirty 5, three 2s) + 200 (2 red 3s) + 100 (out)
+    //       + 115 (3 black 3s: 100 + 3 × 5) = 1900
     //    B: 420 (dirty 10, one 2 + one joker) + 95 − 320 = 195
     play(
         &mut game,
@@ -99,6 +104,7 @@ fn hand_and_foot_full_game() {
             ],
             red_threes_laid: 2,
             went_out: true,
+            black_threes_melded: 3,
             ..RoundEntry::empty(a)
         },
         RoundEntry {
@@ -107,7 +113,7 @@ fn hand_and_foot_full_game() {
             held_points: 320,
             ..RoundEntry::empty(b)
         },
-        (1785, 195),
+        (1900, 195),
     );
     // R4 A: 150 − 455 = −305
     //    B: 570 + 535 + 500 (dirty A, two jokers) + 100 (red 3) + 100 (out) + 30 = 1835
@@ -133,7 +139,8 @@ fn hand_and_foot_full_game() {
     );
 
     assert!(game.is_finished());
-    assert_eq!(game.totals(), vec![(a, 2965), (b, 3820)]);
+    // A: 1245 + 240 + 1900 − 305 = 3080; B: 465 + 1235 + 195 + 1835 = 3730
+    assert_eq!(game.totals(), vec![(a, 3080), (b, 3730)]);
     assert_eq!(game.winners(), vec![b]);
 }
 
@@ -238,7 +245,8 @@ fn hand_knee_and_foot_full_game_with_optional_fifth_round() {
     assert_eq!(game.totals(), vec![(a, 10335), (b, 5790)]);
 
     // R5 (optional) A: 90 − 60 = 30
-    //    B: 570 + 390 + 1670 (6 twos + 1 joker) + 1035 + 1035 + 100 + 100 = 4900
+    //    B: 570 + 390 + 1670 (6 twos + 1 joker) + 1035 + 1035 + 100 + 100
+    //       + 220 (4 black 3s: 200 + 4 × 5) = 5120
     play(
         &mut game,
         RoundEntry {
@@ -254,12 +262,14 @@ fn hand_knee_and_foot_full_game_with_optional_fifth_round() {
             ]),
             went_out: true,
             went_down_first: true,
+            black_threes_melded: 4,
             ..RoundEntry::empty(b)
         },
-        (30, 4900),
+        (30, 5120),
     );
 
     assert!(game.is_finished());
-    assert_eq!(game.totals(), vec![(a, 10365), (b, 10690)]);
+    // A: 10335 + 30 = 10365; B: 5790 + 5120 = 10910
+    assert_eq!(game.totals(), vec![(a, 10365), (b, 10910)]);
     assert_eq!(game.winners(), vec![b]);
 }

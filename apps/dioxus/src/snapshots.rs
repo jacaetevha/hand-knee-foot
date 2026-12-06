@@ -53,8 +53,18 @@ fn write_snapshots() {
     let done = saved_game(&store, hand_and_foot());
     let done_teams = done.team_ids();
     play_round(&store, done.id, |i| RoundEntry {
-        books: vec![BookEntry::clean(Rank::Jack); 2 - i],
+        // Going out in Hand & Foot needs a clean and a dirty book; and 5
+        // decks hold only 20 Jacks, so no third Jack book.
+        books: if i == 0 {
+            vec![
+                BookEntry::clean(Rank::Jack),
+                BookEntry::dirty(Rank::Queen, 1, 0),
+            ]
+        } else {
+            vec![BookEntry::clean(Rank::Jack)]
+        },
         went_out: i == 0,
+        black_threes_melded: if i == 0 { 3 } else { 0 },
         ..RoundEntry::empty(done_teams[i])
     });
     GameSession::load(&store, done.id)

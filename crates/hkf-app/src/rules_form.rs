@@ -52,7 +52,10 @@ mod tests {
 
     #[test]
     fn summaries() {
-        assert_eq!(summary(&hand_and_foot()), "4 rounds · Hand, Foot");
+        assert_eq!(
+            summary(&hand_and_foot()),
+            "4 rounds · Hand, Foot · making book"
+        );
         assert_eq!(
             summary(&hand_knee_and_foot()),
             "4 rounds + 1 optional · Hand, Knee, Foot · making book"

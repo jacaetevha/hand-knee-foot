@@ -244,6 +244,10 @@ mod tests {
         let (a, b) = teams();
         let entries = [
             RoundEntry {
+                books: vec![
+                    BookEntry::clean(Rank::Eight),
+                    BookEntry::dirty(Rank::King, 2, 0),
+                ],
                 went_out: true,
                 ..RoundEntry::empty(a)
             },
@@ -282,7 +286,10 @@ mod tests {
             went_down_first: true,
             ..RoundEntry::empty(t)
         };
-        let issues = validate_round(&hand_and_foot(), &[a, b], &[entry(a), entry(b)], 5);
+        // No making book, so the only problems are the doubled flags.
+        let mut rules = hand_and_foot();
+        rules.required_books.clear();
+        let issues = validate_round(&rules, &[a, b], &[entry(a), entry(b)], 5);
         assert_eq!(
             issues.iter().filter(|i| i.field == Field::WentOut).count(),
             2
@@ -351,12 +358,44 @@ mod tests {
     }
 
     #[test]
+    fn hand_and_foot_needs_a_clean_and_a_dirty_book_to_go_out() {
+        let hf = hand_and_foot();
+        let (a, b) = teams();
+        let out = |books| RoundEntry {
+            books,
+            went_out: true,
+            ..RoundEntry::empty(a)
+        };
+        let issues = validate_round(
+            &hf,
+            &[a, b],
+            &[
+                out(vec![BookEntry::clean(Rank::Eight)]),
+                RoundEntry::empty(b),
+            ],
+            5,
+        );
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].field, Field::WentOut);
+        assert!(
+            issues[0].message.contains("needs: Dirty book"),
+            "{}",
+            issues[0].message
+        );
+        let both = vec![
+            BookEntry::clean(Rank::Eight),
+            BookEntry::dirty(Rank::King, 2, 0),
+        ];
+        assert!(validate_round(&hf, &[a, b], &[out(both), RoundEntry::empty(b)], 5).is_empty());
+    }
+
+    #[test]
     fn missing_counts_are_pluralized() {
         let mut rules = hand_and_foot();
-        rules.required_books.push(crate::rules::RequiredBook {
+        rules.required_books = vec![crate::rules::RequiredBook {
             book_type: crate::ids::BookTypeId::new("clean"),
             count: 3,
-        });
+        }];
         let entry = RoundEntry {
             books: vec![BookEntry::clean(Rank::Ace)],
             ..RoundEntry::empty(TeamId::new())

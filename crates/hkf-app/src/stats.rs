@@ -81,13 +81,16 @@ mod tests {
 
     use super::*;
 
-    /// A one-round finished game in which the first team makes a clean book.
+    /// A one-round finished game in which the first team makes a clean and a dirty book and goes out.
     fn finished(rules: RuleSet, teams: [PlayerId; 2]) -> Game {
         let teams = teams.iter().map(|p| Team::new("", vec![*p])).collect();
         let mut game = Game::new(rules, teams, Utc::now()).unwrap();
         let ids = game.team_ids();
         let mut entries: Vec<RoundEntry> = ids.iter().map(|t| RoundEntry::empty(*t)).collect();
-        entries[0].books.push(BookEntry::clean(Rank::King));
+        entries[0].books = vec![
+            BookEntry::clean(Rank::King),
+            BookEntry::dirty(Rank::Queen, 1, 0),
+        ];
         entries[0].went_out = true;
         game.record_round(entries, Utc::now()).unwrap();
         game.finish(Utc::now()).unwrap();
@@ -110,7 +113,7 @@ mod tests {
         assert_eq!(rows[0].name, "Ann");
         assert_eq!((rows[0].games, rows[0].wins), (3, 2));
         assert_eq!(rows[0].win_rate, "67%");
-        assert_eq!(rows[0].books_per_game, "0.7");
+        assert_eq!(rows[0].books_per_game, "1.3");
         assert_eq!(rows[0].went_out, 2);
         assert!(rows[1].archived);
 

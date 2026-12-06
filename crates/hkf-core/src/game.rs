@@ -372,7 +372,10 @@ mod tests {
 
     #[test]
     fn invalid_round_is_rejected_and_not_recorded() {
-        let mut game = Game::new(hand_and_foot(), two_teams(), now()).unwrap();
+        // No making book, so the only problem is that both teams went out.
+        let mut rules = hand_and_foot();
+        rules.required_books.clear();
+        let mut game = Game::new(rules, two_teams(), now()).unwrap();
         let entries = vec![
             RoundEntry {
                 went_out: true,

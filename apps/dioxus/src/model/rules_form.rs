@@ -203,6 +203,7 @@ mod tests {
     #[test]
     fn required_books_are_added_once_per_type() {
         let mut rules = hand_and_foot();
+        rules.required_books.clear();
         assert!(add_required_book(&mut rules));
         assert!(add_required_book(&mut rules));
         assert!(!add_required_book(&mut rules), "both types are required");

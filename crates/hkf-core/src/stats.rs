@@ -125,13 +125,20 @@ mod tests {
         }
     }
 
+    /// Hand & Foot without making book, so a team can go out with no books.
+    fn open_hand_and_foot() -> crate::rules::RuleSet {
+        let mut rules = hand_and_foot();
+        rules.required_books.clear();
+        rules
+    }
+
     /// p1..p4; game 1: [p1,p2] beat [p3,p4]; game 2: [p1,p3] tie [p2,p4]
     /// (finished early); game 3 is still in progress and must be ignored.
     fn games() -> (Vec<PlayerId>, Vec<Game>) {
         let p: Vec<PlayerId> = (0..4).map(|_| PlayerId::new()).collect();
 
         let mut g1 = Game::new(
-            hand_and_foot(),
+            open_hand_and_foot(),
             vec![
                 Team::new("A", vec![p[0], p[1]]),
                 Team::new("B", vec![p[2], p[3]]),
