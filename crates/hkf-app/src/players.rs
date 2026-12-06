@@ -1,7 +1,7 @@
 //! The roster with its revision. Players can be added from anywhere (spec §6).
 
 use chrono::Utc;
-use hkf_core::error::{RosterError, StoreError};
+use hkf_core::error::StoreError;
 use hkf_core::ids::PlayerId;
 use hkf_core::roster::Roster;
 use hkf_core::store::{Revision, Store};
@@ -37,10 +37,10 @@ impl RosterSession {
     /// Apply `edit` and save. Roster edits (add, rename, archive) merge
     /// cleanly, so if the roster changed elsewhere we reload and apply the
     /// edit again instead of asking. Nothing is written if nothing changed.
-    pub fn change<T>(
+    pub fn change<T, E: std::fmt::Display>(
         &mut self,
         store: &Store,
-        mut edit: impl FnMut(&mut Roster) -> Result<T, RosterError>,
+        mut edit: impl FnMut(&mut Roster) -> Result<T, E>,
     ) -> Result<T, String> {
         for _ in 0..3 {
             let mut next = self.roster.clone();
