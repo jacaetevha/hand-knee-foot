@@ -52,8 +52,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
 15. **Players & Stats:** add a player; adding the same name again (any case) is refused with a
     message. Rename a player: the new name shows on the Scoreboard and History. Archive one:
     they leave the list and New Game's suggestions, and appear under "Archived players" with
-    Restore. Stats list finished games only; the rules filter narrows them.
-16. **Rules:** built-ins have only Duplicate. Duplicate Hand, Knee & Foot: the copy opens in
+    Restore. Stats list finished games only (item 25 covers the tables).
+16. **Rules:** every rule set has Edit and Duplicate; only custom ones have Delete…. Duplicate Hand, Knee & Foot: the copy opens in
     the editor. Clear the name: "the rule set needs a name" appears under Name and Save is
     disabled. Make round 2 optional: a message appears under Rounds. Remove the 5s book type:
     its special rank and requirement go with it. Change a bonus to a negative number by
@@ -93,3 +93,25 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     Open it, drag the app to Applications, right-click → Open the first time. The icon shows
     in Finder, the Dock and ⌘-Tab. Double-clicking a `.hkf` file (also `.HKF`) opens it in the
     app, whether or not it was already running.
+23. **Edit a built-in:** Rules › Hand & Foot › Edit: the name can't be changed, there's no
+    Delete and no "Reset to default" yet. Set "Going out bonus" to 150 and save: Rules tags it
+    "Built in · edited". New Game offers Hand & Foot; score a round where a team goes out:
+    "Went out (+150)". Back in the editor, "Reset to default" asks "Reset Hand & Foot to the
+    app's rules? Your changes to it are lost."; "Keep my changes" cancels, "Reset" puts the
+    bonus back to 100 and Rules shows plain "Built in". The game just played still has +150
+    (it keeps its own copy of the rules).
+24. **Black 3s and going down first:** start a Hand & Foot game. Score Round shows "Went down
+    first (+100)" and "Black 3s melded going out" with None · 3 (+100) · 4 (+200) and the hint
+    about card points. Pick 3 for a team that didn't go out: "only the team that goes out can
+    meld black 3s" appears under the control (only there) and Save is disabled. Tick "Went
+    out" for that team with only a clean book: "needs: Dirty book". Add a dirty book: Save is
+    enabled and the column shows "Black 3s +115". Save: the summary card says "Black 3s +115",
+    and on the scoreboard hovering that round's cell says "Includes black 3s +115". Duplicate
+    Hand & Foot, set both black-3 bonuses and the going-down-first bonus to 0, and start a game
+    with the copy: no black-3 control, and "Went down first" with no bonus.
+25. **Stats tables:** with finished games of both types (more of one), Players & Stats opens
+    on the most-played type. The player table has Total, Avg game, Avg round, Went out, Down
+    first and one column per book type (5s and 7s for Hand, Knee & Foot); "Teams" below lists
+    each pair once even if they used different team names. "All games" shows a single Books
+    column instead. The choice stays while moving around the app and resets on restart.
+    Narrow the window: both tables scroll sideways.
