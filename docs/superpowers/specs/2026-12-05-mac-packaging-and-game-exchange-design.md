@@ -132,7 +132,8 @@ local date, with characters invalid in file names on any OS removed.
   export, the adopted game, names of players to add, and `existing: Option<Game>`;
   `ImportPlan::identical()` is the adopted game `==` the local game (whole `Game`, `updated_at`
   included). `summary(&Game)` gives what the prompt shows (rounds played, last updated, finished).
-- `apply_import(&Store, ImportPlan, ImportChoice) -> Result<GameId, String>` with `ImportChoice`
+- `apply_import(&Store, &mut RosterSession, &ImportPlan, ImportChoice) -> Result<Imported, String>`
+  (`Imported { id, added }`, for the toast) with `ImportChoice`
   `New`, `Replace` or `KeepBoth`. Saves the roster first through `RosterSession::change`, whose
   closure re-runs `adopt_players` against the roster it is given (so a roster changed elsewhere
   since the plan still gets consistent ids); the game saved is the one from that final
