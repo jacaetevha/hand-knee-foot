@@ -31,6 +31,7 @@ pub struct StatsRow {
 /// Best first: most wins, then best win rate, then name.
 pub fn stats_rows(games: &[Game], roster: &Roster, rules: Option<&str>) -> Vec<StatsRow> {
     let mut rows: Vec<(f64, StatsRow)> = compute_stats(games, rules)
+        .players
         .into_iter()
         .map(|s| {
             let player = roster.get(s.player);
@@ -41,8 +42,11 @@ pub fn stats_rows(games: &[Game], roster: &Roster, rules: Option<&str>) -> Vec<S
                 games: s.games_played,
                 wins: s.wins,
                 win_rate: format!("{:.0}%", s.win_rate * 100.0),
-                avg_round: format::points(s.avg_round_score.round() as i64),
-                books_per_game: format!("{:.1}", s.books_per_game),
+                avg_round: format::points(s.avg_round_points.round() as i64),
+                books_per_game: format!(
+                    "{:.1}",
+                    f64::from(s.books) / f64::from(s.games_played.max(1))
+                ),
                 went_out: s.went_out,
                 went_down_first: s.went_down_first,
             };
