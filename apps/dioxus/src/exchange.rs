@@ -63,8 +63,10 @@ pub fn import_file(mut app: AppState, nav: Navigator, path: &Path) {
     if dioxus::router::router().current::<Route>().is_editing() {
         return app.error(finish_editing_first(&format!("{name} again")));
     }
-    if app.pending_import.peek().is_some() {
-        return app.error("Answer the import that's open first.");
+    // The import prompt, or a conflict holding an unsaved change: opening
+    // the game now would drop the change or stack a second prompt.
+    if app.modal_open() {
+        return app.error("Answer the dialog that's open first.");
     }
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,

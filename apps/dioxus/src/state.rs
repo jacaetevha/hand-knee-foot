@@ -35,6 +35,9 @@ pub struct AppState {
     pub pending_import: Signal<Option<ImportPlan>>,
     /// Bumped by every import, so an open Scoreboard reloads (see Step 1b).
     pub imports: Signal<u64>,
+    /// How many conflict dialogs are showing (each counts itself in while
+    /// mounted); see [`AppState::modal_open`].
+    pub open_dialogs: Signal<u32>,
     next_toast: Signal<u64>,
     /// Some notices are worth saying once per run, not on every visit to Home.
     pub warned_newer_games: Signal<bool>,
@@ -94,6 +97,7 @@ impl AppState {
             toasts: Signal::new(Vec::new()),
             pending_import: Signal::new(None),
             imports: Signal::new(0),
+            open_dialogs: Signal::new(0),
             next_toast: Signal::new(0),
             warned_newer_games: Signal::new(false),
             warned_newer_presets: Signal::new(false),
@@ -102,6 +106,13 @@ impl AppState {
             state.error(message);
         }
         state
+    }
+
+    /// A dialog is waiting on an answer (the import prompt, or a conflict
+    /// holding an unsaved change): menu actions that navigate or import
+    /// must wait, or the change behind it is dropped. Doesn't subscribe.
+    pub fn modal_open(&self) -> bool {
+        self.pending_import.peek().is_some() || *self.open_dialogs.peek() > 0
     }
 
     pub fn store(&self) -> Arc<Store> {

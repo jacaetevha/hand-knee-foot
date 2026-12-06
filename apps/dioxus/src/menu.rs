@@ -310,9 +310,10 @@ pub fn MenuBridge() -> Element {
     use_hook(register_window_menu);
     use_muda_event_handler(move |event: &muda::MenuEvent| {
         let action = Action::from_id(event.id().0.as_str());
-        // The import prompt is open: navigating behind it could drop edits
-        // or stack a second prompt. Quit still works.
-        if app.pending_import.peek().is_some() && action != Some(Action::Quit) {
+        // A dialog is open (the import prompt, or a conflict holding an
+        // unsaved change): navigating behind it could drop the change or
+        // stack a second prompt. Quit still works.
+        if app.modal_open() && action != Some(Action::Quit) {
             return;
         }
         match action {
