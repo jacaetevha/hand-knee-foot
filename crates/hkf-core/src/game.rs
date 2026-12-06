@@ -77,16 +77,31 @@ pub struct Game {
 
 impl Game {
     pub fn new(rules: RuleSet, teams: Vec<Team>, now: DateTime<Utc>) -> Result<Self, GameError> {
-        rules.validate()?;
-        if teams.len() < 2 {
+        let game = Self {
+            id: GameId::new(),
+            created_at: now,
+            updated_at: now,
+            finished_at: None,
+            rules,
+            teams,
+            rounds: Vec::new(),
+        };
+        game.validate_structure()?;
+        Ok(game)
+    }
+
+    /// The rules and teams make a playable game. Rounds are not checked.
+    pub fn validate_structure(&self) -> Result<(), GameError> {
+        self.rules.validate()?;
+        if self.teams.len() < 2 {
             return Err(GameError::NeedTwoTeams);
         }
         let mut team_ids = HashSet::new();
-        if !teams.iter().all(|t| team_ids.insert(t.id)) {
+        if !self.teams.iter().all(|t| team_ids.insert(t.id)) {
             return Err(GameError::DuplicateTeamId);
         }
         let mut players = HashSet::new();
-        for (i, team) in teams.iter().enumerate() {
+        for (i, team) in self.teams.iter().enumerate() {
             if team.players.is_empty() {
                 return Err(GameError::EmptyTeam(i + 1));
             }
@@ -96,15 +111,7 @@ impl Game {
                 }
             }
         }
-        Ok(Self {
-            id: GameId::new(),
-            created_at: now,
-            updated_at: now,
-            finished_at: None,
-            rules,
-            teams,
-            rounds: Vec::new(),
-        })
+        Ok(())
     }
 
     pub fn team_ids(&self) -> Vec<TeamId> {

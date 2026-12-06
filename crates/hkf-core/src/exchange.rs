@@ -58,7 +58,7 @@ pub fn export_game(game: &Game, roster: &Roster) -> Result<String, ExchangeError
     let mut players = Vec::new();
     for id in game.teams.iter().flat_map(|t| &t.players) {
         let player = roster.get(*id).ok_or_else(|| {
-            ExchangeError::Invalid(format!("player {id} isn't in the player list"))
+            ExchangeError::Invalid("a player in this game isn't in the player list".to_string())
         })?;
         players.push(ExportedPlayer {
             id: *id,
@@ -109,23 +109,32 @@ pub fn parse_export(text: &str) -> Result<GameExport, ExchangeError> {
     let file: FileIn =
         serde_json::from_str(text).map_err(|e| ExchangeError::Invalid(e.to_string()))?;
     let export = file.data;
-    if let Some(player) = export.players.iter().find(|p| p.name.trim().is_empty()) {
-        return Err(ExchangeError::Invalid(format!(
-            "player {} has no name",
-            player.id
-        )));
+    export
+        .game
+        .validate_structure()
+        .map_err(|e| ExchangeError::Invalid(e.to_string()))?;
+    if export.players.iter().any(|p| p.name.trim().is_empty()) {
+        return Err(ExchangeError::Invalid("a player has no name".to_string()));
     }
-    let named: HashSet<PlayerId> = export.players.iter().map(|p| p.id).collect();
-    if let Some(id) = export
+    let mut named = HashSet::new();
+    if !export.players.iter().all(|p| named.insert(p.id)) {
+        return Err(ExchangeError::Invalid("a player is listed twice".into()));
+    }
+    let on_teams: HashSet<PlayerId> = export
         .game
         .teams
         .iter()
-        .flat_map(|t| &t.players)
-        .find(|id| !named.contains(id))
-    {
-        return Err(ExchangeError::Invalid(format!(
-            "player {id} has no name in the file"
-        )));
+        .flat_map(|t| t.players.iter().copied())
+        .collect();
+    if named.iter().any(|id| !on_teams.contains(id)) {
+        return Err(ExchangeError::Invalid(
+            "the file lists a player who isn't in the game".into(),
+        ));
+    }
+    if on_teams.iter().any(|id| !named.contains(id)) {
+        return Err(ExchangeError::Invalid(
+            "a player has no name in the file".to_string(),
+        ));
     }
     Ok(export)
 }
@@ -177,7 +186,7 @@ pub fn adopt_players(
     let mut game = export.game.clone();
     for id in game.teams.iter_mut().flat_map(|t| &mut t.players) {
         *id = *local_ids.get(id).ok_or_else(|| {
-            ExchangeError::Invalid(format!("player {id} has no name in the file"))
+            ExchangeError::Invalid("a player has no name in the file".to_string())
         })?;
     }
     Ok(Adopted {
@@ -366,5 +375,56 @@ pub(crate) mod tests {
         game.teams[0].name = "A/B: \"C\"".into();
         game.teams[1].name = "D|E?".into();
         assert_eq!(export_file_name(&game, date), "AB C vs DE – 2026-12-05.hkf");
+    }
+
+    fn with_data(export: &GameExport) -> String {
+        serde_json::to_string(&FileOut {
+            schema_version: SCHEMA_VERSION,
+            kind: KIND,
+            data: export,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn parse_refuses_stray_and_repeated_players() {
+        let mut export = sent();
+        export.players.push(ExportedPlayer {
+            id: PlayerId::new(),
+            name: "Stray".into(),
+        });
+        let err = parse_export(&with_data(&export)).unwrap_err();
+        assert!(matches!(err, ExchangeError::Invalid(_)), "{err:?}");
+
+        let mut export = sent();
+        export.players.push(export.players[0].clone());
+        let err = parse_export(&with_data(&export)).unwrap_err();
+        assert!(matches!(err, ExchangeError::Invalid(_)), "{err:?}");
+    }
+
+    #[test]
+    fn parse_refuses_a_broken_game_structure() {
+        let mut export = sent();
+        export.game.teams.pop();
+        assert!(matches!(
+            parse_export(&with_data(&export)),
+            Err(ExchangeError::Invalid(_))
+        ));
+
+        let mut export = sent();
+        let shared = export.game.teams[0].players[0];
+        export.game.teams[1].players[0] = shared;
+        assert!(matches!(
+            parse_export(&with_data(&export)),
+            Err(ExchangeError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn error_messages_do_not_show_ids() {
+        let (game, _) = game_and_roster();
+        let err = export_game(&game, &Roster::default()).unwrap_err();
+        let id = game.teams[0].players[0].to_string();
+        assert!(!err.to_string().contains(&id), "{err}");
     }
 }
