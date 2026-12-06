@@ -7,9 +7,9 @@ use dioxus::prelude::*;
 use hkf_core::cards::Rank;
 use hkf_core::error::{RulesField, StoreError};
 use hkf_core::ids::{BookTypeId, PresetId};
-use hkf_core::presets::hand_and_foot;
+use hkf_core::presets::{builtin_presets, hand_and_foot};
 use hkf_core::rules::{BookKind, RuleSet};
-use hkf_core::store::Loaded;
+use hkf_core::store::{Loaded, Revision, Store};
 
 use crate::app::Route;
 use crate::components::conflict::{ConflictDialog, ConflictKind};
@@ -28,6 +28,20 @@ fn load(app: &AppState, id: &PresetId) -> Result<Loaded<RuleSet>, String> {
         Err(StoreError::NotFound(_)) => Err("These rules don't exist any more.".into()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+/// Remove a built-in's override and return the app's own rules, with no
+/// revision (there is no file any more). Nothing is read back from disk.
+fn reset_to_default(store: &Store, id: &PresetId) -> Result<Loaded<RuleSet>, StoreError> {
+    store.reset_builtin_preset(id)?;
+    let value = builtin_presets()
+        .into_iter()
+        .find(|p| p.id == *id)
+        .ok_or_else(|| StoreError::NotBuiltin(id.to_string()))?;
+    Ok(Loaded {
+        value,
+        revision: Revision::absent(),
+    })
 }
 
 #[component]
@@ -133,11 +147,7 @@ pub fn RuleEditor(id: PresetId) -> Element {
     let reset = move |_: MouseEvent| {
         confirm_reset.set(false);
         let id = draft.peek().id.clone();
-        let store = app.store();
-        match store
-            .reset_builtin_preset(&id)
-            .and_then(|()| store.load_preset(&id))
-        {
+        match reset_to_default(&app.store(), &id) {
             Ok(loaded) => {
                 draft.set(loaded.value.clone());
                 stored.set(Ok(loaded));
@@ -523,9 +533,11 @@ fn BookTypeSelect(
 
 #[cfg(test)]
 mod tests {
+    use hkf_core::error::StoreError;
     use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
     use hkf_core::store::Revision;
 
+    use super::reset_to_default;
     use crate::testing::{render_route, temp_store};
 
     #[test]
@@ -590,5 +602,30 @@ mod tests {
         let html = render_route(&store, "/rules/builtin-hf");
         assert!(html.contains("Reset to default"), "{html}");
         assert!(html.contains(r#"value="250""#), "{html}");
+    }
+
+    #[test]
+    fn reset_returns_the_app_rules_with_no_revision() {
+        let (_dir, store) = temp_store();
+        let mut edited = hand_and_foot();
+        edited.going_out_bonus = 250;
+        store.save_preset(&edited, &Revision::absent()).unwrap();
+
+        let reset = reset_to_default(&store, &edited.id).unwrap();
+        assert_eq!(reset.value, hand_and_foot());
+        assert!(reset.revision.is_absent());
+        let listing = store.list_presets().unwrap();
+        assert!(listing.edited.is_empty(), "the override is gone");
+    }
+
+    #[test]
+    fn reset_refuses_a_custom_rule_set() {
+        let (_dir, store) = temp_store();
+        let mine = hand_and_foot().duplicate("House rules");
+        store.save_preset(&mine, &Revision::absent()).unwrap();
+        assert!(matches!(
+            reset_to_default(&store, &mine.id),
+            Err(StoreError::NotBuiltin(_))
+        ));
     }
 }
