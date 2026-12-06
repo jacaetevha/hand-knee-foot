@@ -8,7 +8,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
    `LIVE_CHECK FAILED timeout` or the app window is blank, open the webview's devtools
    (right-click → Inspect, in debug builds) and look for Content-Security-Policy errors in
    the console.
-1. The window opens on Home in Midnight felt: green felt, gold accents, serif headings.
+1. The window, titled Meldfelt, opens on Home in Midnight felt: green felt, gold accents,
+   serif headings. Home says "Meldfelt" and "Score every book. Keep the felt honest & easy."
    No Resume card yet.
 2. **New game:** choose Hand, Knee & Foot and "2 teams of 2". Type a new name in a seat and
    press Enter: the player is added and seated. Fill all four seats (reuse a name from the
@@ -72,16 +73,19 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     uploading it unchanged adds "My theme", which looks like Ocean.
 18. **Settings:** the theme menu switches themes too. "Open data folder" opens the folder in
     the system's file browser, and it holds `games/`, `presets/`, `themes/` and `roster.json`.
+    The folder is called `Meldfelt`; on a machine that had the old `HandKneeFoot` folder (and
+    no `Meldfelt` one), the first launch without `MELDFELT_DATA_DIR` moves it there, prints
+    "meldfelt: moved the data folder …", and the old games are still there.
 19. Quit, then run with `--reset-theme`: the app still starts in Midnight felt.
-20. **Menus:** macOS shows Hand, Knee & Foot / File / Edit / Window; Windows and Linux show
-    File / Help inside the window. On macOS the first menu has "About Hand, Knee & Foot" and
-    "Quit Hand, Knee & Foot", and the Window menu lists the open windows. File › Export Game…
+20. **Menus:** macOS shows Meldfelt / File / Edit / Window; Windows and Linux show
+    File / Help inside the window. On macOS the first menu has "About Meldfelt" and
+    "Quit Meldfelt", and the Window menu lists the open windows. File › Export Game…
     is greyed out on Home and enabled on a game's scoreboard. ⌘, (Ctrl+, elsewhere) opens
     Settings, but does nothing while scoring a round, editing rules, or with the import
     prompt open (menu Import, Export and Settings are ignored then too). Copy and paste work
     in a score field (⌘C/⌘V on macOS, Ctrl+C/Ctrl+V elsewhere). About shows the name and
     version. Linux: Ctrl+Q quits. Windows: File › Exit quits.
-21. **Export and import:** on a game's scoreboard, ⌘E saves "Team vs Team – date.hkf". On
+21. **Export and import:** on a game's scoreboard, ⌘E saves "Team vs Team – date.meldfelt". On
     another machine (or with another `MELDFELT_DATA_DIR`), File › Import Game… opens it: the
     scoreboard appears, with a toast naming any players added. Import it again: "Already up
     to date". Score a round there, export, and import back on the first machine: the prompt
@@ -89,11 +93,12 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     game in History; "Replace yours" takes theirs; "Cancel" changes nothing. Choosing Import
     while scoring a round or editing rules shows "Finish or cancel what you're editing, then
     import a game." before any file picker opens. A random `.json` file is refused as "isn't
-    a Hand, Knee & Foot game file".
-22. **Mac package:** `scripts/package-macos.sh` builds `target/macos/Hand-Knee-Foot-<version>.dmg`.
+    a Meldfelt game file". An old `.hkf` export renamed to `.meldfelt` imports.
+22. **Mac package:** `scripts/package-macos.sh` builds `target/macos/Meldfelt-<version>.dmg`.
     Open it, drag the app to Applications, right-click → Open the first time. The icon shows
-    in Finder, the Dock and ⌘-Tab. Double-clicking a `.hkf` file (also `.HKF`) opens it in the
-    app, whether or not it was already running.
+    in Finder, the Dock and ⌘-Tab, and the app is called Meldfelt. Double-clicking a
+    `.meldfelt` file (also `.MELDFELT`) opens it in the app, whether or not it was already
+    running.
 23. **Edit a built-in:** Rules › Hand & Foot › Edit: the name can't be changed, there's no
     Delete and no "Reset to default" yet. Set "Going out bonus" to 150 and save: Rules tags it
     "Built in · edited". New Game offers Hand & Foot; score a round where a team goes out:

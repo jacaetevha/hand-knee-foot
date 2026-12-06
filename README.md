@@ -1,4 +1,6 @@
-# Hand, Knee & Foot
+# Meldfelt
+
+Meldfelt — Score every book. Keep the felt honest & easy.
 
 A desktop scorer for the card games **Hand & Foot** and **Hand, Knee & Foot**,
 for macOS, Linux and Windows.
@@ -29,14 +31,19 @@ Options:
   `cargo run -p meldfelt -- --reset-theme`
 - `MELDFELT_DATA_DIR=<folder>` keeps games in that folder instead of the normal data folder,
   for trying things out: `MELDFELT_DATA_DIR=/tmp/meldfelt-try cargo run -p meldfelt`
-- `meldfelt <file>.hkf` imports a game file when the app starts (the extension can be
+- `meldfelt <file>.meldfelt` imports a game file when the app starts (the extension can be
   any case).
+
+Games live in the OS data folder (`Meldfelt`, e.g. `~/Library/Application Support/Meldfelt`
+on macOS). Before the app was called Meldfelt the folder was `HandKneeFoot`: on first launch
+the app moves it to the new name (unless `MELDFELT_DATA_DIR` is set), and leaves it alone if
+a `Meldfelt` folder already exists.
 
 ## Package for Mac
 
 <img src="assets/icon/icon-512.png" alt="App icon: three cards on Midnight felt" width="128">
 
-Builds `target/macos/Hand-Knee-Foot-<version>.dmg`: open it and drag the app to Applications.
+Builds `target/macos/Meldfelt-<version>.dmg`: open it and drag Meldfelt to Applications.
 The app runs on Apple Silicon and Intel Macs.
 
 You need the Xcode command line tools, `rsvg-convert` (`brew install librsvg`) and both Rust
@@ -53,9 +60,10 @@ Application" certificate) and `NOTARY_PROFILE` (from `xcrun notarytool store-cre
 ## Sending a game to someone
 
 File › Export Game… (⌘E, or Ctrl+E on Windows and Linux) saves the game on screen as a
-`.hkf` file to attach to an email. The other person opens it with File › Import Game… (⌘O,
+`.meldfelt` file to attach to an email. The other person opens it with File › Import Game… (⌘O,
 or Ctrl+O on Windows and Linux), or by double-clicking it on a Mac where the app is
-installed. Players are matched to their player list by name; anyone missing is added. If
+installed. (Files from before the rename end in `.hkf`: rename them to `.meldfelt`.)
+Players are matched to their player list by name; anyone missing is added. If
 they already have the game, they can replace their copy or keep both (Keep both is the
 default, and loses nothing).
 
