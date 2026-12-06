@@ -348,7 +348,9 @@ fn TeamColumn(
                 }
             }
 
-            if !rules.black_three_meld.is_off() {
+            // Shown when already set too, so a count these rules don't allow
+            // (e.g. from a hand-edited file) can be seen and cleared.
+            if !rules.black_three_meld.is_off() || entry.black_threes_melded != 0 {
                 div { class: "stack",
                     strong { "Black 3s melded going out" }
                     div { class: "chips", role: "group", "aria-label": "Black 3s melded going out",
@@ -631,5 +633,29 @@ mod tests {
         );
         assert!(html.contains("Fix 1 problem to save"), "{html}");
         assert!(html.contains(">Black 3s<"), "the +115 line: {html}");
+    }
+
+    #[test]
+    fn black_threes_the_rules_dont_allow_can_still_be_cleared() {
+        use hkf_core::game::RoundRecord;
+        use hkf_core::rules::BlackThreeMeld;
+        use hkf_core::scoring::RoundEntry;
+
+        let (_dir, store) = temp_store();
+        let mut rules = hand_and_foot();
+        rules.black_three_meld = BlackThreeMeld::default();
+        let mut game = saved_game(&store, rules);
+        let mut entries: Vec<RoundEntry> =
+            game.team_ids().into_iter().map(RoundEntry::empty).collect();
+        entries[0].black_threes_melded = 3;
+        game.rounds.push(RoundRecord { entries });
+        store.save_game_overwrite(&game).unwrap();
+
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(
+            html.contains("these rules don't allow melding 3 black 3s"),
+            "{html}"
+        );
+        assert!(html.contains(">None<"), "{html}");
     }
 }
