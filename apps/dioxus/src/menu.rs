@@ -121,16 +121,18 @@ pub fn layout(platform: Platform) -> Vec<Section> {
     let import = action(Action::Import, "Import Game…", "CmdOrCtrl+O");
     let export = action(Action::Export, "Export Game…", "CmdOrCtrl+E");
     let settings = action(Action::Settings, "Settings…", "CmdOrCtrl+Comma");
+    // Explicit, so an unbundled `cargo run` doesn't say "About hand-knee-foot".
+    let about = Entry::Standard(About, Some("About Hand, Knee & Foot"));
     let help = Section {
         title: "Help",
-        entries: vec![Entry::Standard(About, Some("About Hand, Knee & Foot"))],
+        entries: vec![about.clone()],
     };
     match platform {
         Platform::Mac => vec![
             Section {
                 title: APP_NAME,
                 entries: vec![
-                    standard_entry(About),
+                    about,
                     Entry::Separator,
                     settings,
                     Entry::Separator,
@@ -138,7 +140,7 @@ pub fn layout(platform: Platform) -> Vec<Section> {
                     standard_entry(HideOthers),
                     standard_entry(ShowAll),
                     Entry::Separator,
-                    standard_entry(Quit),
+                    Entry::Standard(Quit, Some("Quit Hand, Knee & Foot")),
                 ],
             },
             Section {
@@ -208,6 +210,24 @@ thread_local! {
     static EXPORT_ITEM: RefCell<Option<MenuItem>> = const { RefCell::new(None) };
 }
 
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The Window menu, registered with NSApp once the menu bar is installed
+    /// (muda ignores it before then).
+    static WINDOW_MENU: RefCell<Option<Submenu>> = const { RefCell::new(None) };
+}
+
+/// macOS: let the system list open windows in the Window menu. Call after
+/// launch (dioxus installs the menu bar when it creates the window).
+#[cfg(target_os = "macos")]
+fn register_window_menu() {
+    WINDOW_MENU.with(|menu| {
+        if let Some(menu) = menu.borrow().as_ref() {
+            menu.set_as_windows_menu_for_nsapp();
+        }
+    });
+}
+
 pub fn set_export_enabled(enabled: bool) {
     EXPORT_ITEM.with(|item| {
         if let Some(item) = item.borrow().as_ref() {
@@ -243,7 +263,7 @@ pub fn build() -> Menu {
         }
         #[cfg(target_os = "macos")]
         if section.title == "Window" {
-            submenu.set_as_windows_menu_for_nsapp();
+            WINDOW_MENU.with(|slot| *slot.borrow_mut() = Some(submenu.clone()));
         }
         menu.append(&submenu).expect("menu");
     }
@@ -286,6 +306,8 @@ pub fn MenuBridge() -> Element {
     let app = use_app();
     let nav = use_navigator();
     set_export_enabled(use_route::<Route>().game_id().is_some());
+    #[cfg(target_os = "macos")]
+    use_hook(register_window_menu);
     use_muda_event_handler(move |event: &muda::MenuEvent| {
         let action = Action::from_id(event.id().0.as_str());
         // The import prompt is open: navigating behind it could drop edits
@@ -295,7 +317,13 @@ pub fn MenuBridge() -> Element {
         }
         match action {
             Some(Action::Import) => {
-                spawn(exchange::pick_and_import(app, nav));
+                // Before the file dialog, not after picking a file.
+                if dioxus::router::router().current::<Route>().is_editing() {
+                    let mut app = app;
+                    app.error(exchange::finish_editing_first("a game"));
+                } else {
+                    spawn(exchange::pick_and_import(app, nav));
+                }
             }
             Some(Action::Export) => {
                 if let Some(id) = dioxus::router::router().current::<Route>().game_id() {
@@ -349,6 +377,15 @@ mod tests {
                 (Action::Export, "CmdOrCtrl+E"),
             ]
         );
+        let app_menu = &layout(Platform::Mac)[0].entries;
+        assert!(app_menu.contains(&Entry::Standard(
+            Standard::About,
+            Some("About Hand, Knee & Foot")
+        )));
+        assert!(app_menu.contains(&Entry::Standard(
+            Standard::Quit,
+            Some("Quit Hand, Knee & Foot")
+        )));
         let edit = &layout(Platform::Mac)[2];
         assert!(
             edit.entries

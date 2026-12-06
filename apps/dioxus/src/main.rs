@@ -4,11 +4,12 @@
 //! (for trying things out without touching real games). `.hkf` paths are
 //! imported once the window is up.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dioxus::desktop::tao::event::Event;
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use hkf_core::exchange::FILE_EXTENSION;
 use hkf_core::store::Store;
 use hkf_dioxus::app::App;
 use hkf_dioxus::menu;
@@ -27,12 +28,15 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if std::env::args().any(|a| a == "--reset-theme") {
+    // `args_os`: a non-UTF-8 argument mustn't panic.
+    if std::env::args_os().any(|a| a == "--reset-theme") {
         reset_theme(&store);
     }
     let opener = Arc::new(Opener::default());
-    for arg in std::env::args().skip(1).filter(|a| a.ends_with(".hkf")) {
-        opener.open(PathBuf::from(arg));
+    for arg in std::env::args_os().skip(1).map(PathBuf::from) {
+        if is_game_file(&arg) {
+            opener.open(arg);
+        }
     }
 
     let window = WindowBuilder::new()
@@ -61,6 +65,12 @@ fn main() {
         .with_context(Arc::new(store))
         .with_context(opener)
         .launch(App);
+}
+
+/// `foo.hkf` or `FOO.HKF`.
+fn is_game_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(FILE_EXTENSION))
 }
 
 /// `--reset-theme`: back to Midnight felt, for a theme that made the app unusable.

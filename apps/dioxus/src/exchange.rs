@@ -61,9 +61,7 @@ pub fn import_file(mut app: AppState, nav: Navigator, path: &Path) {
         |n| n.to_string_lossy().into_owned(),
     );
     if dioxus::router::router().current::<Route>().is_editing() {
-        return app.error(format!(
-            "Finish or cancel what you're editing, then import {name} again."
-        ));
+        return app.error(finish_editing_first(&format!("{name} again")));
     }
     if app.pending_import.peek().is_some() {
         return app.error("Answer the import that's open first.");
@@ -86,6 +84,12 @@ pub fn import_file(mut app: AppState, nav: Navigator, path: &Path) {
     } else {
         finish_import(app, nav, &plan, ImportChoice::New);
     }
+}
+
+/// Imports wait until an editing screen is finished or cancelled: opening
+/// the game would leave it and drop the edits.
+pub fn finish_editing_first(what: &str) -> String {
+    format!("Finish or cancel what you're editing, then import {what}.")
 }
 
 /// Save the import and open the game.
