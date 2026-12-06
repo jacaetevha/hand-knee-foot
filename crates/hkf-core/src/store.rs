@@ -555,7 +555,8 @@ impl Store {
         Ok(self.root.join("themes").join(format!("{slug}.css")))
     }
 
-    /// The built-in themes first, then uploaded themes by name.
+    /// The built-in themes first, then uploaded themes by name (then slug,
+    /// so themes sharing a name keep a stable order).
     pub fn list_themes(&self) -> Result<Vec<ThemeMeta>, StoreError> {
         let mut themes = Vec::new();
         for entry in fs::read_dir(self.root.join("themes"))? {
@@ -589,7 +590,7 @@ impl Store {
                 builtin: false,
             });
         }
-        themes.sort_by_key(|t| t.name.to_lowercase());
+        themes.sort_by_key(|t| (t.name.to_lowercase(), t.slug.clone()));
         let mut all = theme::builtin_themes();
         all.extend(themes);
         Ok(all)
