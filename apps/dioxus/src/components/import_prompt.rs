@@ -39,14 +39,15 @@ pub fn ImportPrompt(plan: ImportPlan, on_choice: EventHandler<Option<ImportChoic
                 }
                 div { class: "row",
                     button { class: "ghost", onclick: move |_| on_choice.call(None), "Cancel" }
-                    button { onclick: move |_| on_choice.call(Some(ImportChoice::KeepBoth)), "Keep both" }
+                    button { onclick: move |_| on_choice.call(Some(ImportChoice::Replace)), "Replace yours" }
+                    // The default (Enter) loses nothing.
                     button {
                         class: "primary",
                         onmounted: move |e| async move {
                             let _ = e.set_focus(true).await;
                         },
-                        onclick: move |_| on_choice.call(Some(ImportChoice::Replace)),
-                        "Replace yours"
+                        onclick: move |_| on_choice.call(Some(ImportChoice::KeepBoth)),
+                        "Keep both"
                     }
                 }
             }
