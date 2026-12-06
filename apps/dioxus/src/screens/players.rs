@@ -51,10 +51,13 @@ pub fn Players() -> Element {
         .cloned()
         .collect();
     archived.sort_by_key(|p| p.name.to_lowercase());
-    // The game type picked this run; until then the most played one.
-    // "" is All games.
+    let rules_names = rules_played(&games);
+    // The game type picked this run, if it's still offered; otherwise the
+    // most played one. "" is All games.
     let chosen = app.stats_rules.read().clone();
-    let filter = chosen.unwrap_or_else(|| most_played(&games).unwrap_or_default());
+    let filter = chosen
+        .filter(|c| c.is_empty() || rules_names.contains(c))
+        .unwrap_or_else(|| most_played(&games).unwrap_or_default());
     let rules = (!filter.is_empty()).then_some(filter.as_str());
     let tables = stats_tables(&games, &roster, rules);
     let columns = book_columns(&games, rules);
@@ -83,7 +86,6 @@ pub fn Players() -> Element {
             cells: row.cells,
         })
         .collect();
-    let rules_names = rules_played(&games);
 
     rsx! {
         main { class: "page",
@@ -219,7 +221,7 @@ fn StatsTable(first: String, rows: Vec<TableRow>, columns: Vec<(BookTypeId, Stri
                         if columns.is_empty() {
                             th { "Books" }
                         }
-                        for (id , name) in columns.iter() {
+                        for (id, name) in columns.iter() {
                             th { key: "{id}", title: "{name} books", "{name}" }
                         }
                     }
@@ -242,7 +244,7 @@ fn StatsTable(first: String, rows: Vec<TableRow>, columns: Vec<(BookTypeId, Stri
                             if columns.is_empty() {
                                 td { "{row.cells.books}" }
                             }
-                            for (id , _) in columns.iter() {
+                            for (id, _) in columns.iter() {
                                 td { key: "{id}", "{row.cells.books_of(id)}" }
                             }
                         }
@@ -255,29 +257,52 @@ fn StatsTable(first: String, rows: Vec<TableRow>, columns: Vec<(BookTypeId, Stri
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use chrono::Utc;
+    use dioxus::prelude::*;
     use hkf_core::book::BookEntry;
     use hkf_core::cards::Rank;
     use hkf_core::presets::hand_and_foot;
     use hkf_core::scoring::RoundEntry;
+    use hkf_core::store::Store;
 
+    use super::Players;
     use crate::model::session::GameSession;
+    use crate::state::AppState;
     use crate::testing::{play_round, render_route, saved_game, temp_store};
 
-    #[test]
-    fn players_lists_the_roster_and_stats_tables_for_the_most_played_type() {
-        let (_dir, store) = temp_store();
-        let html = render_route(&store, "/players");
-        assert!(html.contains("No players yet"), "{html}");
-        assert!(
-            html.contains("Stats appear once a game is finished"),
-            "{html}"
-        );
+    /// The game type already picked this run, for [`render_with_choice`].
+    #[derive(Clone)]
+    struct Choice(Option<String>);
 
-        let game = saved_game(&store, hand_and_foot());
+    #[component]
+    fn PlayersWithChoice() -> Element {
+        let store = use_context::<Arc<Store>>();
+        let Choice(choice) = use_context::<Choice>();
+        let mut app = use_context_provider(|| AppState::load(store));
+        use_hook(move || app.stats_rules.set(choice));
+        rsx! { Players {} }
+    }
+
+    /// Players & Stats over `store` with `stats_rules` already set to
+    /// `choice`, with `&` unescaped.
+    fn render_with_choice(store: &Arc<Store>, choice: Option<&str>) -> String {
+        let mut dom = VirtualDom::new(PlayersWithChoice)
+            .with_root_context(store.clone())
+            .with_root_context(Choice(choice.map(str::to_string)));
+        dom.rebuild_in_place();
+        dioxus_ssr::render(&dom)
+            .replace("&#38;", "&")
+            .replace("&amp;", "&")
+    }
+
+    /// One finished Hand & Foot game that Ann & Bo win 1,120 to 0.
+    fn finished_game(store: &Arc<Store>) {
+        let game = saved_game(store, hand_and_foot());
         let teams = game.team_ids();
         // Ann & Bo: 640 (clean A) + 380 (dirty K, one 2) + 100 (out) = 1,120.
-        play_round(&store, game.id, |i| RoundEntry {
+        play_round(store, game.id, |i| RoundEntry {
             books: if i == 0 {
                 vec![
                     BookEntry::clean(Rank::Ace),
@@ -289,8 +314,21 @@ mod tests {
             went_out: i == 0,
             ..RoundEntry::empty(teams[i])
         });
-        let mut session = GameSession::load(&store, game.id).unwrap();
-        session.update(&store, |g| g.finish(Utc::now())).unwrap();
+        let mut session = GameSession::load(store, game.id).unwrap();
+        session.update(store, |g| g.finish(Utc::now())).unwrap();
+    }
+
+    #[test]
+    fn players_lists_the_roster_and_stats_tables_for_the_most_played_type() {
+        let (_dir, store) = temp_store();
+        let html = render_route(&store, "/players");
+        assert!(html.contains("No players yet"), "{html}");
+        assert!(
+            html.contains("Stats appear once a game is finished"),
+            "{html}"
+        );
+
+        finished_game(&store);
 
         let html = render_route(&store, "/players");
         for name in ["Ann", "Bo", "Cy", "Di"] {
@@ -319,5 +357,33 @@ mod tests {
             "{html}"
         );
         assert!(!html.contains(">Books<"), "{html}");
+    }
+    #[test]
+    fn a_picked_type_without_finished_games_falls_back_to_the_most_played() {
+        let (_dir, store) = temp_store();
+        finished_game(&store);
+        let html = render_with_choice(&store, Some("Hand, Knee & Foot"));
+        assert!(
+            html.contains(r#"<option value="Hand & Foot" selected=true>"#),
+            "{html}"
+        );
+        assert!(!html.contains("Hand, Knee & Foot"), "{html}");
+        assert!(html.contains(">1,120<"), "{html}");
+        assert!(html.contains(">Clean<"), "{html}");
+        assert!(!html.contains("Stats appear once"), "{html}");
+    }
+
+    #[test]
+    fn all_games_shows_one_books_column() {
+        let (_dir, store) = temp_store();
+        finished_game(&store);
+        let html = render_with_choice(&store, Some(""));
+        assert!(
+            html.contains(r#"<option value="" selected=true>"#),
+            "{html}"
+        );
+        assert!(html.contains(">Books<"), "{html}");
+        assert!(!html.contains(">Clean<"), "{html}");
+        assert!(html.contains(">1,120<"), "{html}");
     }
 }
