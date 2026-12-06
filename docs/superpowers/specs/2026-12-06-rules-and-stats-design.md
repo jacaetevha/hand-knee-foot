@@ -81,10 +81,10 @@ says so next to the control.
 
 New `ValidationIssue`s on `Field::BlackThrees` (new `Field` variant):
 
-- `black_threes_melded` is not 0, 3 or 4 → "Black 3s are melded in threes or fours."
-- non-zero and the team didn't go out → "Only the team that goes out can meld black 3s."
-- 3 or 4 and the rules don't allow that count (its bonus is 0) → "These rules don't allow
-  melding 3 black 3s." (or 4).
+- `black_threes_melded` is not 0, 3 or 4 → "black 3s are melded in threes or fours"
+- non-zero and the team didn't go out → "only the team that goes out can meld black 3s"
+- 3 or 4 and the rules don't allow that count (its bonus is 0) → "these rules don't allow
+  melding 3 black 3s" (or 4).
 
 These block saving a round, like other round issues. A saved game that fails them still loads
 (scorer spec §9: saved data is never rejected for newer checks).

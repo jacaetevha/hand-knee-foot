@@ -62,20 +62,20 @@ fn black_three_issues(rules: &RuleSet, entry: &RoundEntry) -> Vec<ValidationIssu
         issues.push(issue(
             team,
             Field::BlackThrees,
-            "Black 3s are melded in threes or fours.",
+            "black 3s are melded in threes or fours",
         ));
     } else if !rules.black_three_meld.allows(count) {
         issues.push(issue(
             team,
             Field::BlackThrees,
-            format!("These rules don't allow melding {count} black 3s."),
+            format!("these rules don't allow melding {count} black 3s"),
         ));
     }
     if !entry.went_out {
         issues.push(issue(
             team,
             Field::BlackThrees,
-            "Only the team that goes out can meld black 3s.",
+            "only the team that goes out can meld black 3s",
         ));
     }
     issues
@@ -470,21 +470,21 @@ mod tests {
         assert!(check(&rules, 0, false).is_empty());
         assert_eq!(
             check(&rules, 2, true),
-            ["Black 3s are melded in threes or fours."]
+            ["black 3s are melded in threes or fours"]
         );
         assert_eq!(
             check(&rules, 4, true),
-            ["These rules don't allow melding 4 black 3s."]
+            ["these rules don't allow melding 4 black 3s"]
         );
         assert_eq!(
             check(&rules, 3, false),
-            ["Only the team that goes out can meld black 3s."]
+            ["only the team that goes out can meld black 3s"]
         );
         assert_eq!(
             check(&rules, 5, false),
             [
-                "Black 3s are melded in threes or fours.",
-                "Only the team that goes out can meld black 3s."
+                "black 3s are melded in threes or fours",
+                "only the team that goes out can meld black 3s"
             ]
         );
         let off = RuleSet {
@@ -493,7 +493,7 @@ mod tests {
         };
         assert_eq!(
             check(&off, 3, true),
-            ["These rules don't allow melding 3 black 3s."]
+            ["these rules don't allow melding 3 black 3s"]
         );
     }
 }

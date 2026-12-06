@@ -417,21 +417,21 @@ git commit -m "feat(core): black-3 meld in rules, round entries and scoring"
         assert!(check(&rules, 0, false).is_empty());
         assert_eq!(
             check(&rules, 2, true),
-            ["Black 3s are melded in threes or fours."]
+            ["black 3s are melded in threes or fours"]
         );
         assert_eq!(
             check(&rules, 4, true),
-            ["These rules don't allow melding 4 black 3s."]
+            ["these rules don't allow melding 4 black 3s"]
         );
         assert_eq!(
             check(&rules, 3, false),
-            ["Only the team that goes out can meld black 3s."]
+            ["only the team that goes out can meld black 3s"]
         );
         assert_eq!(
             check(&rules, 5, false),
             [
-                "Black 3s are melded in threes or fours.",
-                "Only the team that goes out can meld black 3s."
+                "black 3s are melded in threes or fours",
+                "only the team that goes out can meld black 3s"
             ]
         );
         let off = RuleSet {
@@ -440,7 +440,7 @@ git commit -m "feat(core): black-3 meld in rules, round entries and scoring"
         };
         assert_eq!(
             check(&off, 3, true),
-            ["These rules don't allow melding 3 black 3s."]
+            ["these rules don't allow melding 3 black 3s"]
         );
     }
 ```
@@ -473,20 +473,20 @@ fn black_three_issues(rules: &RuleSet, entry: &RoundEntry) -> Vec<ValidationIssu
         issues.push(issue(
             team,
             Field::BlackThrees,
-            "Black 3s are melded in threes or fours.",
+            "black 3s are melded in threes or fours",
         ));
     } else if !rules.black_three_meld.allows(count) {
         issues.push(issue(
             team,
             Field::BlackThrees,
-            format!("These rules don't allow melding {count} black 3s."),
+            format!("these rules don't allow melding {count} black 3s"),
         ));
     }
     if !entry.went_out {
         issues.push(issue(
             team,
             Field::BlackThrees,
-            "Only the team that goes out can meld black 3s.",
+            "only the team that goes out can meld black 3s",
         ));
     }
     issues
@@ -2568,7 +2568,7 @@ git commit -m "feat: player and team stats tables per game type"
         let issues = issues_for(&draft.issues(&rules, &t, 5), t[0]);
         assert_eq!(
             black_three_issues(&issues),
-            ["Only the team that goes out can meld black 3s."]
+            ["only the team that goes out can meld black 3s"]
         );
     }
 ```
@@ -2706,7 +2706,7 @@ Expected: all PASS.
 
         let html = render_route(&store, &format!("/game/{}/round/0", game.id));
         assert_eq!(
-            html.matches("Only the team that goes out can meld black 3s.")
+            html.matches("only the team that goes out can meld black 3s")
                 .count(),
             1,
             "{html}"
@@ -3389,8 +3389,8 @@ In item 16, replace `**Rules:** built-ins have only Duplicate.` with `**Rules:**
     (it keeps its own copy of the rules).
 24. **Black 3s and going down first:** start a Hand & Foot game. Score Round shows "Went down
     first (+100)" and "Black 3s melded going out" with None · 3 (+100) · 4 (+200) and the hint
-    about card points. Pick 3 for a team that didn't go out: "Only the team that goes out can
-    meld black 3s." appears under the control (only there) and Save is disabled. Tick "Went
+    about card points. Pick 3 for a team that didn't go out: "only the team that goes out can
+    meld black 3s" appears under the control (only there) and Save is disabled. Tick "Went
     out" for that team with only a clean book: "needs: Dirty book". Add a dirty book: Save is
     enabled and the column shows "Black 3s +115". Save: the summary card says "Black 3s +115",
     and on the scoreboard hovering that round's cell says "Includes black 3s +115". Duplicate
