@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Hand, Knee &amp; Foot</string>
-  <key>CFBundleDisplayName</key><string>Hand, Knee &amp; Foot</string>
+  <key>CFBundleName</key><string>Meldfelt</string>
+  <key>CFBundleDisplayName</key><string>Meldfelt</string>
   <key>CFBundleExecutable</key><string>meldfelt</string>
   <key>CFBundleIdentifier</key><string>@BUNDLE_ID@</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -17,7 +17,7 @@
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>Hand, Knee &amp; Foot Game</string>
+      <key>CFBundleTypeName</key><string>Meldfelt Game</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
       <key>LSItemContentTypes</key><array><string>@BUNDLE_ID@.game</string></array>
@@ -27,7 +27,7 @@
   <array>
     <dict>
       <key>UTTypeIdentifier</key><string>@BUNDLE_ID@.game</string>
-      <key>UTTypeDescription</key><string>Hand, Knee &amp; Foot Game</string>
+      <key>UTTypeDescription</key><string>Meldfelt Game</string>
       <key>UTTypeConformsTo</key><array><string>public.json</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>

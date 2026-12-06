@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build "Hand, Knee & Foot.app" (Apple Silicon + Intel) and a drag-to-Applications
+# Build "Meldfelt.app" (Apple Silicon + Intel) and a drag-to-Applications
 # disk image in target/macos/.
 #
 #   scripts/package-macos.sh
@@ -11,9 +11,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-APP_NAME="Hand, Knee & Foot"
+APP_NAME="Meldfelt"
 BIN=meldfelt
-BUNDLE_ID=org.wordsanddeeds.hand-knee-foot
+BUNDLE_ID=org.wordsanddeeds.meldfelt
 TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
 OUT=target/macos
 
@@ -69,7 +69,7 @@ fi
 codesign --verify --deep --strict "$APP"
 
 echo "==> Disk image"
-DMG="$OUT/Hand-Knee-Foot-$VERSION.dmg"
+DMG="$OUT/Meldfelt-$VERSION.dmg"
 STAGE="$OUT/dmg"
 mkdir -p "$STAGE"
 ditto "$APP" "$STAGE/$APP_NAME.app"
@@ -87,7 +87,7 @@ else
   cat <<'NOTE'
 Note: this build isn't notarized. The first time you open it on a Mac, right-click
 the app in Applications and choose Open (or run:
-  xattr -dr com.apple.quarantine "/Applications/Hand, Knee & Foot.app").
+  xattr -dr com.apple.quarantine /Applications/Meldfelt.app).
 NOTE
 fi
 echo "Built $DMG"
