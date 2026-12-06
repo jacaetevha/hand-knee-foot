@@ -1003,13 +1003,11 @@ git commit -m "feat(dioxus): routes know their game; a queue for files opened fr
 - Modify: `apps/dioxus/src/app.rs` (render the prompt and the file bridge)
 - Modify: `shared/theme/base.css` (`.compare`)
 
-- [ ] **Step 1: State.** In `apps/dioxus/src/state.rs` add the import `use crate::model::import::ImportPlan;`, the field (after `toasts`):
+- [ ] **Step 1: State.** In `apps/dioxus/src/state.rs` add the import `use crate::model::import::ImportPlan;` and these fields (after `toasts`):
 
 ```rust
     /// An import waiting for "Replace yours / Keep both / Cancel".
     pub pending_import: Signal<Option<ImportPlan>>,
-```
-
     /// Bumped by every import, so an open Scoreboard reloads (see Step 1b).
     pub imports: Signal<u64>,
 ```
@@ -1020,11 +1018,18 @@ and in `AppState::load`'s struct literal: `pending_import: Signal::new(None),` a
 
 ```rust
 /// Remounts the screen for another game or after an import: `use_game`
-/// loads once per mounted screen.
+/// loads once per mounted screen. The key must be on a child in a list:
+/// Dioxus compares keys only between list siblings, never on a component's
+/// root node, so don't "simplify" the `for` away.
 #[component]
 pub fn Scoreboard(id: GameId) -> Element {
     let imports = use_app().imports;
-    rsx! { ScoreboardScreen { key: "{id}-{imports}", id } }
+    let key = format!("{id}-{imports}");
+    rsx! {
+        for key in std::iter::once(key) {
+            ScoreboardScreen { key: "{key}", id }
+        }
+    }
 }
 ```
 
