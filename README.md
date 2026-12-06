@@ -29,6 +29,36 @@ Options:
   `cargo run -p hkf-dioxus -- --reset-theme`
 - `HKF_DATA_DIR=<folder>` keeps games in that folder instead of the normal data folder,
   for trying things out: `HKF_DATA_DIR=/tmp/hkf-try cargo run -p hkf-dioxus`
+- `hand-knee-foot <file>.hkf` imports a game file when the app starts (the extension can be
+  any case).
+
+## Package for Mac
+
+<img src="assets/icon/icon-512.png" alt="App icon: three cards on Midnight felt" width="128">
+
+Builds `target/macos/Hand-Knee-Foot-<version>.dmg`: open it and drag the app to Applications.
+The app runs on Apple Silicon and Intel Macs.
+
+You need the Xcode command line tools, `rsvg-convert` (`brew install librsvg`) and both Rust
+targets (`rustup target add aarch64-apple-darwin x86_64-apple-darwin`). Then:
+
+```sh
+scripts/package-macos.sh
+```
+
+The build isn't notarized, so the first time you open it, right-click the app and choose
+Open. To sign and notarize for other people, set `SIGN_IDENTITY` (a "Developer ID
+Application" certificate) and `NOTARY_PROFILE` (from `xcrun notarytool store-credentials`).
+
+## Sending a game to someone
+
+File › Export Game… (⌘E, or Ctrl+E on Windows and Linux) saves the game on screen as a
+`.hkf` file to attach to an email. The other person opens it with File › Import Game… (⌘O),
+or by double-clicking it on a Mac where the app is installed. Players are matched to their
+player list by name; anyone missing is added. If they already have the game, they can
+replace their copy or keep both (Keep both is the default, and loses nothing).
+
+Import is unavailable while scoring a round or editing rules: finish or cancel first.
 
 ## Test it
 
