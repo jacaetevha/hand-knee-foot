@@ -103,8 +103,8 @@ A `.hkf` file is UTF-8 JSON in the existing envelope plus a `kind`:
 ```
 
 `players` lists exactly the game's players (id and name), nothing else from the roster.
-Suggested file name: `<Team 1> vs <Team 2> – <YYYY-MM-DD>.hkf` (date the game was created),
-with characters invalid in file names on any OS removed.
+Suggested file name: `<Team 1> vs <Team 2> – <YYYY-MM-DD>.hkf`, the game's `created_at` as a
+local date, with characters invalid in file names on any OS removed.
 
 ### 5.2 Core: `crates/hkf-core/src/exchange.rs` (no I/O)
 
@@ -119,17 +119,22 @@ with characters invalid in file names on any OS removed.
   (case-insensitive, trimmed) → that player; else an **archived** one with that name → that
   player (stays archived); else add a new player with the exported name. The game's team player
   ids are rewritten to the local ids. A game sent back to its sender maps onto the original
-  players.
+  players. A local player is matched at most once: if two exported players would match the same
+  local player (e.g. "Kim" and "kim"), the import is refused with `Invalid` naming the clash,
+  since a game can't hold one player twice.
 
 ### 5.3 App logic: `crates/hkf-app/src/import.rs`
 
 - `plan_import(&Store, text) -> Result<ImportPlan, String>`: parse, adopt players against the
   current roster, and look up a local game with the same id. The plan holds the adopted game, the
   new roster, names of players to add, and `existing: Option<Existing>` (rounds played,
-  `updated_at`, finished) plus whether the two copies are identical (same game after adoption).
+  `updated_at`, finished) plus `identical`: the adopted game `==` the local game (whole `Game`,
+  `updated_at` included).
 - `apply_import(&Store, ImportPlan, ImportChoice) -> Result<GameId, String>` with `ImportChoice`
-  `New`, `Replace` or `KeepBoth`. Saves the roster first (through the existing roster session
-  merge, so a roster changed elsewhere is reloaded and re-applied), then the game: `New` and
+  `New`, `Replace` or `KeepBoth`. Saves the roster first through `RosterSession::change`, whose
+  closure re-runs `adopt_players` against the roster it is given (so a roster changed elsewhere
+  since the plan still gets consistent ids); the game saved is the one from that final
+  adoption. Then the game: `New` and
   `KeepBoth` create it (`KeepBoth` with a fresh `GameId`), `Replace` overwrites. If the game
   save fails, the only leftover is unused players, never a game with unknown players.
 - A `Replace` of a game open elsewhere is handled by the existing revision conflict flow on
@@ -156,20 +161,24 @@ with characters invalid in file names on any OS removed.
 - **macOS:** `Info.plist` declares `CFBundleDocumentTypes` (role Editor, `LSHandlerRank` Owner)
   and `UTExportedTypeDeclarations` for `org.wordsanddeeds.hand-knee-foot.game` (extension `hkf`,
   conforms to `public.json`). `main.rs` registers `Config::with_custom_event_handler`; tao's
-  `Event::Opened { urls }` file URLs go into a channel that `App` reads and feeds to Import.
-  Files opened while the app launches are queued and handled once the UI is up. This may need
-  tokio's `sync` feature on the existing `tokio` dependency (not a new crate).
-- **Windows / Linux:** `hand-knee-foot <path>.hkf` imports that file on start (the hook a file
-  association would use later). `--reset-theme` keeps working alongside it.
+  `Event::Opened { urls }` file paths go to a shared `Opener` created in `main.rs`: a queue
+  plus, once the UI is running, the `UnboundedSender` of a coroutine in `App` (re-exported by
+  Dioxus, so no dependency changes). Paths opened before `App` registers its sender wait in the
+  queue and are drained when it does. Both sides run on the main thread.
+- **All platforms:** `hand-knee-foot <path>.hkf` imports that file on start (the hook a
+  Windows/Linux file association would use later, and handy for testing on macOS). It goes
+  through the same `Opener` queue. `--reset-theme` keeps working alongside it.
 
 ## 6. Testing
 
 - **Core** (`exchange.rs`): export → parse round-trips the game; name matching (case and
   spacing, archived match, new player, sent-back game maps to original ids); refusals (newer
-  version, wrong kind, garbage, missing player, empty name).
+  version, wrong kind, garbage, missing player, empty name, two players matching one local
+  player).
 - **App** (`import.rs`): plans for new, different duplicate and identical duplicate; `KeepBoth`
   gets a new id and leaves the original; `Replace` overwrites; the roster is saved before the
-  game.
+  game; a roster changed between plan and apply still yields a game whose players are all in
+  the saved roster.
 - **Menu:** per platform, the built table has the expected items and shortcuts, and every action
   id has a handler.
 - **UI** (SSR): the import prompt renders both copies' details; Export is enabled only on game
