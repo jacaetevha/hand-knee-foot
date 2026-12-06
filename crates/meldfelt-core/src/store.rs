@@ -31,6 +31,35 @@ use crate::theme::{self, BUILTIN_THEME_SLUG, ThemeMeta};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// The OS data folder's name before the app was renamed to Meldfelt.
+const LEGACY_DATA_FOLDER: &str = "HandKneeFoot";
+
+/// What [`migrate_data_folder`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Migration {
+    /// There was no old folder, or the new one already exists.
+    NotNeeded,
+    Moved,
+    /// The move failed (the reason); the old folder is left where it was.
+    Failed(String),
+}
+
+/// Move the `old` data folder to `new`, once: only if `new` doesn't exist
+/// yet and `old` does. Never deletes anything.
+pub fn migrate_data_folder(old: &Path, new: &Path) -> Migration {
+    if new.exists() || !old.is_dir() {
+        return Migration::NotNeeded;
+    }
+    let moved = match new.parent() {
+        Some(parent) => fs::create_dir_all(parent).and_then(|()| fs::rename(old, new)),
+        None => fs::rename(old, new),
+    };
+    match moved {
+        Ok(()) => Migration::Moved,
+        Err(e) => Migration::Failed(e.to_string()),
+    }
+}
+
 #[derive(Serialize)]
 struct EnvelopeOut<'a, T> {
     schema_version: u32,
@@ -220,10 +249,29 @@ impl Store {
         Ok(slug)
     }
 
-    /// The OS data folder.
+    /// The OS data folder. The first time, the folder the app used before it
+    /// was renamed to Meldfelt is moved there.
     pub fn open_default() -> Result<Self, StoreError> {
-        let dirs = ProjectDirs::from("", "", "HandKneeFoot").ok_or(StoreError::NoDataDir)?;
-        Self::open(dirs.data_dir())
+        let dirs = ProjectDirs::from("", "", "Meldfelt").ok_or(StoreError::NoDataDir)?;
+        let new = dirs.data_dir();
+        if let Some(old) = ProjectDirs::from("", "", LEGACY_DATA_FOLDER) {
+            let old = old.data_dir();
+            match migrate_data_folder(old, new) {
+                Migration::NotNeeded => {}
+                Migration::Moved => eprintln!(
+                    "meldfelt: moved the data folder from {} to {}",
+                    old.display(),
+                    new.display()
+                ),
+                Migration::Failed(reason) => eprintln!(
+                    "meldfelt: couldn't move the data folder from {} to {} ({reason}); \
+                     starting with an empty one",
+                    old.display(),
+                    new.display()
+                ),
+            }
+        }
+        Self::open(new)
     }
 
     /// For the "open data folder" button.
@@ -747,6 +795,56 @@ mod tests {
     use super::*;
     use chrono::Utc;
     use tempfile::TempDir;
+
+    #[test]
+    fn the_old_data_folder_moves_when_only_it_exists() {
+        let dir = TempDir::new().unwrap();
+        let (old, new) = (dir.path().join("HandKneeFoot"), dir.path().join("Meldfelt"));
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("roster.json"), "{}").unwrap();
+        assert_eq!(migrate_data_folder(&old, &new), Migration::Moved);
+        assert!(!old.exists());
+        assert_eq!(fs::read_to_string(new.join("roster.json")).unwrap(), "{}");
+    }
+
+    #[test]
+    fn the_old_data_folder_stays_when_the_new_one_exists() {
+        let dir = TempDir::new().unwrap();
+        let (old, new) = (dir.path().join("HandKneeFoot"), dir.path().join("Meldfelt"));
+        fs::create_dir(&old).unwrap();
+        fs::write(old.join("roster.json"), "old").unwrap();
+        fs::create_dir(&new).unwrap();
+        assert_eq!(migrate_data_folder(&old, &new), Migration::NotNeeded);
+        assert_eq!(fs::read_to_string(old.join("roster.json")).unwrap(), "old");
+        assert!(!new.join("roster.json").exists());
+    }
+
+    #[test]
+    fn nothing_to_migrate_without_an_old_data_folder() {
+        let dir = TempDir::new().unwrap();
+        let (old, new) = (dir.path().join("HandKneeFoot"), dir.path().join("Meldfelt"));
+        assert_eq!(migrate_data_folder(&old, &new), Migration::NotNeeded);
+        assert!(!old.exists() && !new.exists());
+        fs::create_dir(&new).unwrap();
+        assert_eq!(migrate_data_folder(&old, &new), Migration::NotNeeded);
+        assert!(new.is_dir());
+    }
+
+    #[test]
+    fn a_failed_migration_reports_why_and_keeps_the_old_folder() {
+        let dir = TempDir::new().unwrap();
+        let old = dir.path().join("HandKneeFoot");
+        fs::create_dir(&old).unwrap();
+        // The new folder's parent is a file, so it can't be created.
+        let blocker = dir.path().join("blocker");
+        fs::write(&blocker, "").unwrap();
+        let new = blocker.join("Meldfelt");
+        assert!(matches!(
+            migrate_data_folder(&old, &new),
+            Migration::Failed(reason) if !reason.is_empty()
+        ));
+        assert!(old.is_dir());
+    }
 
     fn store() -> (TempDir, Store) {
         let dir = TempDir::new().unwrap();
