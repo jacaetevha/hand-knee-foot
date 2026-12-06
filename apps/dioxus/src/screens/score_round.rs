@@ -7,7 +7,7 @@ use chrono::Utc;
 use dioxus::prelude::*;
 use hkf_core::book::{BookEntry, BookFace, BookField};
 use hkf_core::cards::Rank;
-use hkf_core::error::{GameError, ValidationIssue};
+use hkf_core::error::{Field, GameError, ValidationIssue};
 use hkf_core::ids::GameId;
 use hkf_core::rules::{BookKind, RuleSet};
 use hkf_core::scoring::{BookLine, RoundEntry, RoundScore};
@@ -18,7 +18,10 @@ use crate::components::inputs::Stepper;
 use crate::components::playing_card::{PlayingCard, face_name};
 use crate::model::counter::pile_label;
 use crate::model::format;
-use crate::model::round_draft::{RoundDraft, book_issue, issues_for};
+use crate::model::round_draft::{
+    RoundDraft, black_three_choices, black_three_issues, book_issue, issues_for,
+    went_down_first_label,
+};
 use crate::model::session::team_label;
 use crate::screens::{ConflictResolver, LoadFailed, use_game};
 use crate::state::use_app;
@@ -219,11 +222,14 @@ fn TeamColumn(
         .iter()
         .map(|p| pile_label(*p).to_string())
         .collect();
+    // Book and black-3 problems show next to their own controls.
     let field_issues: Vec<String> = issues
         .iter()
-        .filter(|i| !matches!(i.field, hkf_core::error::Field::Book { .. }))
+        .filter(|i| !matches!(i.field, Field::Book { .. } | Field::BlackThrees))
         .map(|i| i.message.clone())
         .collect();
+    let black_issues = black_three_issues(&issues);
+    let black_choices = black_three_choices(&rules.black_three_meld);
     let mut edit = move |change: Box<dyn FnOnce(&mut RoundEntry)>| draft.write().edit(team, change);
 
     rsx! {
@@ -323,15 +329,14 @@ fn TeamColumn(
             }
 
             div { class: "stack",
-                if rules.going_down_first_bonus != 0 {
-                    label { class: "check",
-                        input {
-                            r#type: "checkbox",
-                            checked: entry.went_down_first,
-                            onchange: move |e| draft.write().set_went_down_first(team, e.checked()),
-                        }
-                        "Went down first ({format::signed(rules.going_down_first_bonus.into())})"
+                // Always recorded (for stats), whatever the bonus.
+                label { class: "check",
+                    input {
+                        r#type: "checkbox",
+                        checked: entry.went_down_first,
+                        onchange: move |e| draft.write().set_went_down_first(team, e.checked()),
                     }
+                    "{went_down_first_label(rules.going_down_first_bonus)}"
                 }
                 label { class: "check",
                     input {
@@ -340,6 +345,37 @@ fn TeamColumn(
                         onchange: move |e| draft.write().set_went_out(team, e.checked()),
                     }
                     "Went out ({format::signed(rules.going_out_bonus.into())})"
+                }
+            }
+
+            if !rules.black_three_meld.is_off() {
+                div { class: "stack",
+                    strong { "Black 3s melded going out" }
+                    div { class: "chips", role: "group", "aria-label": "Black 3s melded going out",
+                        for (count, text) in black_choices {
+                            button {
+                                key: "{count}",
+                                class: if entry.black_threes_melded == count { "chip selected" } else { "chip" },
+                                "aria-pressed": if entry.black_threes_melded == count { "true" } else { "false" },
+                                onclick: move |_| draft.write().set_black_threes(team, count),
+                                "{text}"
+                            }
+                        }
+                    }
+                    span { class: "faint", "Their card points are included; don't count them in other cards." }
+                    if score.black_three_meld != 0 {
+                        div { class: "stepper-row",
+                            span { class: "muted", "Black 3s" }
+                            strong { class: "num", "{format::signed(score.black_three_meld)}" }
+                        }
+                    }
+                    if !black_issues.is_empty() {
+                        ul { class: "issues",
+                            for message in black_issues {
+                                li { "{message}" }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -525,5 +561,75 @@ mod tests {
         assert!(html.contains(r#"class="wilds needs-fix""#), "{html}");
         assert!(html.contains(r#"class="face""#), "{html}");
         assert!(html.contains("at most 3 wild cards"), "{html}");
+    }
+
+    #[test]
+    fn went_down_first_is_always_offered_with_its_bonus_when_it_has_one() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(html.contains("Went down first (+100)"), "{html}");
+
+        let mut rules = hand_and_foot();
+        rules.going_down_first_bonus = 0;
+        let game = saved_game(&store, rules);
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(html.contains("Went down first"), "{html}");
+        assert!(!html.contains("Went down first ("), "{html}");
+    }
+
+    #[test]
+    fn the_black_three_control_offers_only_the_counts_the_rules_allow() {
+        use hkf_core::rules::BlackThreeMeld;
+
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        for text in [
+            "Black 3s melded going out",
+            ">None<",
+            ">3 (+100)<",
+            ">4 (+200)<",
+            "Their card points are included; don't count them in other cards.",
+        ] {
+            assert!(html.contains(text), "{text}: {html}");
+        }
+
+        let mut rules = hand_and_foot();
+        rules.black_three_meld.four = 0;
+        let game = saved_game(&store, rules);
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(html.contains(">3 (+100)<"), "{html}");
+        assert!(!html.contains("4 (+"), "{html}");
+
+        let mut rules = hand_and_foot();
+        rules.black_three_meld = BlackThreeMeld::default();
+        let game = saved_game(&store, rules);
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert!(!html.contains("Black 3s melded"), "{html}");
+    }
+
+    #[test]
+    fn black_three_problems_show_under_the_control_only() {
+        use hkf_core::game::RoundRecord;
+        use hkf_core::scoring::RoundEntry;
+
+        let (_dir, store) = temp_store();
+        let mut game = saved_game(&store, hand_and_foot());
+        let mut entries: Vec<RoundEntry> =
+            game.team_ids().into_iter().map(RoundEntry::empty).collect();
+        entries[0].black_threes_melded = 3; // without going out
+        game.rounds.push(RoundRecord { entries });
+        store.save_game_overwrite(&game).unwrap();
+
+        let html = render_route(&store, &format!("/game/{}/round/0", game.id));
+        assert_eq!(
+            html.matches("only the team that goes out can meld black 3s")
+                .count(),
+            1,
+            "{html}"
+        );
+        assert!(html.contains("Fix 1 problem to save"), "{html}");
+        assert!(html.contains(">Black 3s<"), "the +115 line: {html}");
     }
 }

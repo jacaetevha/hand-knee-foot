@@ -185,9 +185,16 @@ fn RoundGrid(game: Game) -> Element {
                             }
                             for team in game.teams.iter() {
                                 {
-                                    let total = game.round_score(index, team.id).map_or(0, |s| s.total);
+                                    let score = game.round_score(index, team.id);
+                                    let total = score.as_ref().map_or(0, |s| s.total);
+                                    let black_threes = score.map_or(0, |s| s.black_three_meld);
                                     rsx! {
-                                        td { key: "{team.id}", class: if total < 0 { "neg" } else { "" }, "{format::signed(total)}" }
+                                        td {
+                                            key: "{team.id}",
+                                            class: if total < 0 { "neg" } else { "" },
+                                            title: if black_threes != 0 { "Includes black 3s {format::signed(black_threes)}" },
+                                            "{format::signed(total)}"
+                                        }
                                     }
                                 }
                             }
@@ -241,5 +248,29 @@ mod tests {
         let (_dir, store) = temp_store();
         let html = render_route(&store, &format!("/game/{}", GameId::new()));
         assert!(html.contains("Couldn't open this game"), "{html}");
+    }
+
+    #[test]
+    fn a_round_with_black_threes_says_so_on_its_cell() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let teams = game.team_ids();
+        play_round(&store, game.id, |i| RoundEntry {
+            books: if i == 0 {
+                vec![
+                    BookEntry::clean(Rank::Ace),
+                    BookEntry::dirty(Rank::King, 1, 0),
+                ]
+            } else {
+                vec![]
+            },
+            went_out: i == 0,
+            black_threes_melded: if i == 0 { 3 } else { 0 },
+            ..RoundEntry::empty(teams[i])
+        });
+        let html = render_route(&store, &format!("/game/{}", game.id));
+        assert!(html.contains(r#"title="Includes black 3s +115""#), "{html}");
+        // Cells without black 3s get no empty title.
+        assert!(!html.contains(r#"title="""#), "{html}");
     }
 }

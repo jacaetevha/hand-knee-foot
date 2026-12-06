@@ -78,23 +78,29 @@ pub fn RoundSummary(id: GameId, index: usize) -> Element {
 fn RoundScores(game: Game, index: usize) -> Element {
     let app = use_app();
     let roster = app.roster.read().roster.clone();
-    let mut rows: Vec<(TeamId, String, i64)> = game
+    // (team, name, round total, black-3 meld points)
+    let mut rows: Vec<(TeamId, String, i64, i64)> = game
         .teams
         .iter()
         .map(|t| {
-            let total = game.round_score(index, t.id).map_or(0, |s| s.total);
-            (t.id, team_label(t, &roster), total)
+            let score = game.round_score(index, t.id);
+            let total = score.as_ref().map_or(0, |s| s.total);
+            let black_threes = score.map_or(0, |s| s.black_three_meld);
+            (t.id, team_label(t, &roster), total, black_threes)
         })
         .collect();
-    rows.sort_by_key(|(_, _, total)| std::cmp::Reverse(*total));
+    rows.sort_by_key(|(_, _, total, _)| std::cmp::Reverse(*total));
     rsx! {
         div { class: "grid",
-            for (team, name, total) in rows {
+            for (team, name, total, black_threes) in rows {
                 div { key: "{team}", class: "card reveal",
                     span { class: "muted", "{name}" }
                     span {
                         class: if total < 0 { "round-total num neg" } else { "round-total num" },
                         "{format::signed(total)}"
+                    }
+                    if black_threes != 0 {
+                        span { class: "faint", "Black 3s {format::signed(black_threes)}" }
                     }
                 }
             }
@@ -173,5 +179,27 @@ mod tests {
         let html = render_route(&store, &format!("/game/{}/summary/3", game.id));
         assert!(html.contains("Play round 5"), "{html}");
         assert!(html.contains("Finish the game"), "{html}");
+    }
+
+    #[test]
+    fn the_summary_shows_black_threes_melded() {
+        let (_dir, store) = temp_store();
+        let game = saved_game(&store, hand_and_foot());
+        let teams = game.team_ids();
+        play_round(&store, game.id, |i| RoundEntry {
+            books: if i == 0 {
+                vec![
+                    BookEntry::clean(Rank::Ace),
+                    BookEntry::dirty(Rank::King, 1, 0),
+                ]
+            } else {
+                vec![]
+            },
+            went_out: i == 0,
+            black_threes_melded: if i == 0 { 4 } else { 0 },
+            ..RoundEntry::empty(teams[i])
+        });
+        let html = render_route(&store, &format!("/game/{}/summary/0", game.id));
+        assert!(html.contains("Black 3s +220"), "{html}");
     }
 }

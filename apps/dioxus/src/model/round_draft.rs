@@ -1,12 +1,15 @@
 //! The Score Round form's state: one editable `RoundEntry` per team.
 //! Scoring and validation always come from `hkf-core`.
 
+use hkf_core::Points;
 use hkf_core::book::{BookEntry, BookFace};
 use hkf_core::error::{Field, ValidationIssue};
 use hkf_core::ids::TeamId;
-use hkf_core::rules::RuleSet;
+use hkf_core::rules::{BlackThreeMeld, RuleSet};
 use hkf_core::scoring::{RoundEntry, RoundScore, score_entry};
 use hkf_core::validate::validate_round;
+
+use crate::model::format;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RoundDraft {
@@ -88,6 +91,12 @@ impl RoundDraft {
         }
     }
 
+    /// Black 3s melded going out: 0 (none), 3 or 4. The core says when that
+    /// isn't allowed.
+    pub fn set_black_threes(&mut self, team: TeamId, count: u8) {
+        self.edit(team, |e| e.black_threes_melded = count);
+    }
+
     pub fn scores(&self, rules: &RuleSet) -> Vec<RoundScore> {
         self.entries.iter().map(|e| score_entry(rules, e)).collect()
     }
@@ -113,6 +122,39 @@ pub fn book_issue(issues: &[ValidationIssue], index: usize) -> Option<&str> {
         .iter()
         .find(|i| i.field == Field::Book { index })
         .map(|i| i.message.as_str())
+}
+
+/// The messages for the black-3 control (from one team's issues).
+pub fn black_three_issues(issues: &[ValidationIssue]) -> Vec<String> {
+    issues
+        .iter()
+        .filter(|i| i.field == Field::BlackThrees)
+        .map(|i| i.message.clone())
+        .collect()
+}
+
+/// The black-3 choices: None, then each count the rules allow, with its
+/// bonus, e.g. `[(0, "None"), (3, "3 (+100)"), (4, "4 (+200)")]`.
+pub fn black_three_choices(meld: &BlackThreeMeld) -> Vec<(u8, String)> {
+    let mut choices = vec![(0, "None".to_string())];
+    for (count, bonus) in [(3u8, meld.three), (4, meld.four)] {
+        if meld.allows(count) {
+            choices.push((
+                count,
+                format!("{count} ({})", format::signed(Points::from(bonus))),
+            ));
+        }
+    }
+    choices
+}
+
+/// "Went down first (+100)", or just "Went down first" when it's worth nothing.
+pub fn went_down_first_label(bonus: i32) -> String {
+    if bonus == 0 {
+        "Went down first".to_string()
+    } else {
+        format!("Went down first ({})", format::signed(Points::from(bonus)))
+    }
 }
 
 #[cfg(test)]
@@ -186,5 +228,51 @@ mod tests {
         assert!(issues_for(&issues, t[0]).is_empty());
         assert!(book_issue(&issues_for(&issues, t[1]), 0).is_some());
         assert!(book_issue(&issues_for(&issues, t[1]), 1).is_none());
+    }
+
+    #[test]
+    fn black_threes_and_the_labels_around_them() {
+        let t = teams();
+        let mut draft = RoundDraft::new(&t);
+        draft.set_black_threes(t[1], 4);
+        assert_eq!(draft.entries[1].black_threes_melded, 4);
+        assert_eq!(draft.entries[0].black_threes_melded, 0);
+
+        let both = black_three_choices(&BlackThreeMeld {
+            three: 100,
+            four: 200,
+        });
+        assert_eq!(
+            both,
+            [
+                (0, "None".to_string()),
+                (3, "3 (+100)".to_string()),
+                (4, "4 (+200)".to_string())
+            ]
+        );
+        let only_four = black_three_choices(&BlackThreeMeld {
+            three: 0,
+            four: -50,
+        });
+        assert_eq!(
+            only_four,
+            [(0, "None".to_string()), (4, "4 (-50)".to_string())]
+        );
+
+        assert_eq!(went_down_first_label(100), "Went down first (+100)");
+        assert_eq!(went_down_first_label(0), "Went down first");
+    }
+
+    #[test]
+    fn black_three_issues_are_picked_out() {
+        let t = teams();
+        let rules = hand_and_foot();
+        let mut draft = RoundDraft::new(&t);
+        draft.set_black_threes(t[0], 3); // without going out
+        let issues = issues_for(&draft.issues(&rules, &t, 5), t[0]);
+        assert_eq!(
+            black_three_issues(&issues),
+            ["only the team that goes out can meld black 3s"]
+        );
     }
 }
