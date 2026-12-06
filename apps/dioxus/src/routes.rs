@@ -50,3 +50,35 @@ pub enum Route {
         #[route("/:..segments")]
         NotFound { segments: Vec<String> },
 }
+
+impl Route {
+    /// The game this screen shows, if any (Export Game works on these).
+    pub fn game_id(&self) -> Option<GameId> {
+        match self {
+            Route::Scoreboard { id }
+            | Route::ScoreRound { id, .. }
+            | Route::RoundSummary { id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+
+    /// Screens with unsaved edits and their own Cancel.
+    pub fn is_editing(&self) -> bool {
+        matches!(self, Route::ScoreRound { .. } | Route::RuleEditor { .. })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_screens_know_their_game() {
+        let id = GameId::new();
+        assert_eq!(Route::Scoreboard { id }.game_id(), Some(id));
+        assert_eq!(Route::ScoreRound { id, index: 2 }.game_id(), Some(id));
+        assert_eq!(Route::RoundSummary { id, index: 0 }.game_id(), Some(id));
+        assert_eq!(Route::Home {}.game_id(), None);
+        assert_eq!(Route::History {}.game_id(), None);
+    }
+}

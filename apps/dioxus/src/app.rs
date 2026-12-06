@@ -24,10 +24,7 @@ pub fn Shell() -> Element {
     let app = use_app();
     // Editing screens have their own Cancel, which asks before discarding;
     // a nav link there would drop the edits in one click.
-    let editing = matches!(
-        use_route::<Route>(),
-        Route::ScoreRound { .. } | Route::RuleEditor { .. }
-    );
+    let editing = use_route::<Route>().is_editing();
     let brand = rsx! {
         span { class: "suits",
             span { class: "suit-black", "♠" }
