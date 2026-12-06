@@ -24,8 +24,13 @@ file versions, stats for unfinished games.
 | Required books ("making book") | **1 Clean, 1 Dirty** (was none) | 1 each of Clean, Dirty, Wild, 5s, 7s |
 | Black-3 meld bonus (3 / 4) | **+100 / +200** (new) | **+100 / +200** (new) |
 
-Everything else in §3.2 is unchanged. Hand & Foot's `notes` gain "Making book: one clean and
-one dirty book are required before going out." and a line about black 3s (§3.4).
+Everything else in §3.2 is unchanged. Notes text:
+
+- Hand & Foot: "Making book: one clean and one dirty book are required before going out. Dirty
+  books may contain at most 3 wild cards. Black 3s can only be melded when going out, three or
+  four at a time."
+- Hand, Knee & Foot: its current notes, plus "Black 3s can only be melded when going out, three
+  or four at a time."
 
 ## 3. Black-3 meld
 
@@ -34,23 +39,28 @@ one dirty book are required before going out." and a line about black 3s (§3.4)
 `RuleSet` gains:
 
 ```rust
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 pub struct BlackThreeMeld { pub three: i32, pub four: i32 }
 
-#[serde(default)]
+#[serde(default, skip_serializing_if = "BlackThreeMeld::is_off")]
 pub black_three_meld: BlackThreeMeld,
 ```
 
-- `BlackThreeMeld::allowed()` is `three != 0 || four != 0`. With both 0 the meld is not
-  allowed.
+- Each count is allowed only when its bonus isn't 0: `allows(3)` is `three != 0`, `allows(4)` is
+  `four != 0`. `is_off()` (both 0) means the meld isn't allowed at all and the UI hides it.
 - `#[serde(default)]` means rule sets and games saved before this change load with 0/0: their
   scores don't change.
 - Negative values are accepted, like other bonuses in custom rules.
 
 ### 3.2 Round entry
 
-`RoundEntry` gains `#[serde(default)] pub black_threes_melded: u8`: 0, 3 or 4. Old games load
-with 0.
+`RoundEntry` gains
+`#[serde(default, skip_serializing_if = "is_zero")] pub black_threes_melded: u8`: 0, 3 or 4. Old
+games load with 0.
+
+Both new fields are left out of saved JSON when they're 0, so a file without them saves back
+byte-for-byte the same. That keeps `crates/hkf-core/tests/format_v1.rs` (which round-trips the v1
+fixtures and must not change) passing, and is why the schema version stays 1.
 
 ### 3.3 Scoring (updates scorer spec §4.3)
 
@@ -73,17 +83,19 @@ New `ValidationIssue`s on `Field::BlackThrees` (new `Field` variant):
 
 - `black_threes_melded` is not 0, 3 or 4 → "Black 3s are melded in threes or fours."
 - non-zero and the team didn't go out → "Only the team that goes out can meld black 3s."
-- non-zero and the rules don't allow the meld → "These rules don't allow melding black 3s."
+- 3 or 4 and the rules don't allow that count (its bonus is 0) → "These rules don't allow
+  melding 3 black 3s." (or 4).
 
 These block saving a round, like other round issues. A saved game that fails them still loads
 (scorer spec §9: saved data is never rejected for newer checks).
 
 ### 3.5 UI
 
-- Score Round: when `black_three_meld.allowed()`, each team column shows "Black 3s melded
-  going out" with a 0 / 3 / 4 choice (segmented buttons), with the bonus in the label, e.g.
-  "3 (+100) · 4 (+200)", and the hint "Their card points are included; don't count them in other
-  cards." Issues show under it.
+- Score Round: unless `black_three_meld.is_off()`, each team column shows "Black 3s melded
+  going out" with a choice of None plus each allowed count (segmented buttons), with the bonus in
+  the label, e.g. "3 (+100) · 4 (+200)", and the hint "Their card points are included; don't count
+  them in other cards." Issues on `Field::BlackThrees` show under it and are left out of the
+  column's general issue list (like book issues today).
 - Round summary and scoreboard breakdowns show the black-3 line when non-zero.
 - Rule editor: "Black 3 meld bonus" with two number fields, "3 black 3s" and "4 black 3s", in
   the bonuses section, with the hint "0 and 0 turns the meld off."
@@ -103,13 +115,19 @@ These block saving a round, like other round issues. A saved game that fails the
   **override**.
 - `RuleSet.builtin` stays `true` for built-ins, edited or not.
 - `Store::list_presets`: built-ins first, in their fixed order, each taken from its override file
-  when one exists and readable, else from code; then custom presets by name. Override files are
-  never listed as custom presets.
-- `Store::load_preset(builtin id)`: the override with its revision, or the code default with an
-  absent revision when there is no override. (It no longer returns `BuiltinReadOnly`.)
-- `Store::save_preset` / `save_preset_overwrite` accept built-ins, with the same revision checks as
-  custom presets, after checking the name and id are the built-in's own (otherwise
-  `BuiltinReadOnly`: a built-in's name and id can't change).
+  when one exists and is readable, else from code; then custom presets by name. Override files
+  are never listed as custom presets. `Listing` gains `edited: Vec<PresetId>`: the built-ins whose
+  override was used (an override identical to the default still counts as edited; Reset removes
+  it).
+- `Store::load_preset(builtin id)`: the override with its revision; the code default with an
+  absent revision when there's no override; an unreadable override is quarantined and the default
+  returned (absent revision); an override from a newer app version returns `UnsupportedSchema`
+  (the editor shows its error and doesn't offer saving, so the newer file is never overwritten).
+  It no longer returns `BuiltinReadOnly`.
+- `Store::save_preset` / `save_preset_overwrite`: a preset whose id is a built-in id is saved as
+  that built-in's override only if `builtin == true` and its name equals the code default's name;
+  `builtin == true` with any other id, or a changed name, returns `BuiltinReadOnly`. Revision checks
+  as for custom presets.
 - New `Store::reset_builtin_preset(id)`: deletes the override file if present (no file is not an
   error). For an id that isn't a built-in it returns the new `StoreError::NotBuiltin`.
 - `Store::delete_preset(builtin id)` still refuses (`BuiltinReadOnly`).
@@ -162,15 +180,18 @@ show "Unknown player"). Teams of one are included.
 - `hkf-app/src/stats.rs`:
   - `StatsRow` (players) and `TeamRow` (teams), formatted like today (points with separators,
     one-decimal averages, percentages).
-  - `book_columns(games, preset_name) -> Vec<(BookTypeId, String)>`: the book types of the
-    selected rule set in its own order, labelled with their labels, taken from the most recently
-    finished game of that type (its snapshot), or empty for "All games".
+  - `book_columns(games, preset_name) -> Vec<(BookTypeId, String)>`: every book type that appears
+    in the finished games of that type, in the order of the most recently finished game's rules
+    snapshot, then any others in the order first seen (newest games first), labelled from the
+    newest snapshot that has them; empty for "All games".
   - Rows sorted by most wins, then win rate, then name (players) or label (teams).
 
 ### 6.4 UI (Players & Stats)
 
 - A game-type selector: every rule-set name with finished games, plus "All games". Defaults to
-  the most-played type; the choice is kept in app state for the session.
+  the most-played type (a change: today it defaults to "All games" and lives in the screen); the
+  choice is kept in app state for the session.
+- Rows keep today's `archived` marker for archived players.
 - Player table columns: Player, Games, Wins, Win rate, Total, Avg game, Avg round, Went out,
   Down first, then one column per book type (or one "Books" column under "All games").
 - Team table below it, titled "Teams", with the same columns and "Team" first.
@@ -182,8 +203,26 @@ show "Unknown player"). Teams of one are included.
   (`#[serde(default)]` on the new fields); schema version stays 1.
 - A game file written by this version and read by an older one: older versions ignore unknown
   fields (serde default), so the black-3 points would be missing from its scores there. Accepted.
+- An older app version would list an override file (`presets/builtin-hf.json`) as a second
+  custom "Hand & Foot". Accepted.
 
 ## 8. Testing
+
+### 8.1 Existing tests this changes
+
+- Code that builds `RoundEntry` or `RoundScore` without `..` gains the new fields (e.g.
+  `crates/hkf-core/tests/properties.rs` `entry()`; its strategy should also generate
+  `black_threes_melded` from {0, 3, 4}).
+- Hand & Foot now requires a Clean and a Dirty book to go out, so tests where a Hand & Foot team
+  goes out without both must change: give that team the books, or use a test rule set with no
+  required books. Known: `tests/golden.rs` `hand_and_foot_full_game` (rework its hand-checked
+  totals), `hkf-core` `stats.rs` `games()`, `validate.rs` `valid_round_has_no_issues`,
+  `scoring.rs` `going_down_first_bonus_depends_on_rules` (H&F now gives 100), `hkf-app`
+  `stats.rs` tests, and `apps/dioxus/src/snapshots.rs`. Search for `hand_and_foot()` with
+  `went_out: true` to find the rest.
+- `format_v1.rs` must pass unchanged (§3.2).
+
+### 8.2 New tests
 
 - **Core:**
   - scoring: black-3 meld adds bonus plus card values for 3 and 4; 0 adds nothing.
