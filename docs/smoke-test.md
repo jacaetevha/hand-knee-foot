@@ -53,12 +53,13 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     message. Rename a player: the new name shows on the Scoreboard and History. Archive one:
     they leave the list and New Game's suggestions, and appear under "Archived players" with
     Restore. Stats list finished games only (item 25 covers the tables).
-16. **Rules:** every rule set has Edit and Duplicate; only custom ones have Delete…. Duplicate Hand, Knee & Foot: the copy opens in
-    the editor. Clear the name: "the rule set needs a name" appears under Name and Save is
-    disabled. Make round 2 optional: a message appears under Rounds. Remove the 5s book type:
-    its special rank and requirement go with it. Change a bonus to a negative number by
-    typing "-" first. Cancel asks before discarding. Save, then start a New Game: the copy
-    is offered. Delete it from Rules ("Delete…" asks first); games played with it still open.
+16. **Rules:** every rule set has Edit and Duplicate; only custom ones have Delete….
+    Duplicate Hand, Knee & Foot: the copy opens in the editor. Clear the name: "the rule set
+    needs a name" appears under Name and Save is disabled. Make round 2 optional: a message
+    appears under Rounds. Remove the 5s book type: its special rank and requirement go with
+    it. Change a bonus to a negative number by typing "-" first. Cancel asks before
+    discarding. Save, then start a New Game: the copy is offered. Delete it from Rules
+    ("Delete…" asks first); games played with it still open.
 17. **Themes:** Midnight felt (gold), Ocean (blue) and Daylight (light, cream) are listed
     as "Built in", with no Delete. Use Daylight: the whole app turns light, and dropdown lists
     and scrollbars are light too. Then save this as `harbor.css` and upload it with "Upload a
@@ -103,8 +104,8 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
 24. **Black 3s and going down first:** start a Hand & Foot game. Score Round shows "Went down
     first (+100)" and "Black 3s melded going out" with None · 3 (+100) · 4 (+200) and the hint
     about card points. Pick 3 for a team that didn't go out: "only the team that goes out can
-    meld black 3s" appears under the control (only there) and Save is disabled. Tick "Went
-    out" for that team with only a clean book: "needs: Dirty book". Add a dirty book: Save is
+    meld black 3s" appears under the control (only there) and Save is disabled. Add a clean
+    book and tick "Went out" for that team: "needs: Dirty book". Add a dirty book: Save is
     enabled and the column shows "Black 3s +115". Save: the summary card says "Black 3s +115",
     and on the scoreboard hovering that round's cell says "Includes black 3s +115". Duplicate
     Hand & Foot, set both black-3 bonuses and the going-down-first bonus to 0, and start a game
