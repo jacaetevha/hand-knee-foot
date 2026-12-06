@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use dioxus::desktop::DesktopContext;
 use dioxus::prelude::*;
 use hkf_core::store::Store;
 
@@ -31,6 +32,8 @@ pub fn Shell() -> Element {
     let editing = use_route::<Route>().is_editing();
     // Only in a real window: SSR tests have none.
     let opener = try_use_context::<Arc<Opener>>();
+    // Only in a real window: SSR tests have no desktop context.
+    let desktop = try_use_context::<DesktopContext>().is_some();
     let pending = app.pending_import.read().clone();
     let nav = use_navigator();
     let brand = rsx! {
@@ -81,6 +84,9 @@ pub fn Shell() -> Element {
             }
             if let Some(opener) = opener {
                 OpenFiles { opener }
+            }
+            if desktop {
+                crate::menu::MenuBridge {}
             }
         }
     }
