@@ -1,4 +1,4 @@
-//! Export and import of `.hkf` game files: dialogs, file reads and writes,
+//! Export and import of `.meldfelt` game files: dialogs, file reads and writes,
 //! and toasts around `meldfelt_app::import` (spec 2026-12-05 §5.4).
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use crate::model::import::{ImportChoice, ImportPlan, apply_import, imported_mess
 use crate::routes::Route;
 use crate::state::AppState;
 
-const FILTER_NAME: &str = "Hand, Knee & Foot game";
+const FILTER_NAME: &str = "Meldfelt game";
 
 /// File › Export Game…: save the game as it is on disk.
 pub async fn export(mut app: AppState, id: GameId) {

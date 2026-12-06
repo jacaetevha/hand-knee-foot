@@ -54,13 +54,16 @@ mod tests {
     #[test]
     fn paths_wait_until_connected_then_flow_in_order() {
         let opener = Opener::default();
-        opener.open("a.hkf".into());
-        opener.open("b.hkf".into());
+        opener.open("a.meldfelt".into());
+        opener.open("b.meldfelt".into());
         let got = Arc::new(Mutex::new(Vec::new()));
         let sink = got.clone();
         opener.connect(Box::new(move |p| sink.lock().unwrap().push(p)));
-        opener.open("c.hkf".into());
+        opener.open("c.meldfelt".into());
         let got: Vec<PathBuf> = got.lock().unwrap().clone();
-        assert_eq!(got, ["a.hkf", "b.hkf", "c.hkf"].map(PathBuf::from));
+        assert_eq!(
+            got,
+            ["a.meldfelt", "b.meldfelt", "c.meldfelt"].map(PathBuf::from)
+        );
     }
 }

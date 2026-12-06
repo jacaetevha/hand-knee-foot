@@ -1,7 +1,7 @@
-//! `meldfelt [--reset-theme] [<game>.hkf ...]`
+//! `meldfelt [--reset-theme] [<game>.meldfelt ...]`
 //!
 //! `MELDFELT_DATA_DIR=<folder>` uses that folder instead of the OS data folder
-//! (for trying things out without touching real games). `.hkf` paths are
+//! (for trying things out without touching real games). `.meldfelt` paths are
 //! imported once the window is up.
 
 use std::path::{Path, PathBuf};
@@ -67,7 +67,7 @@ fn main() {
         .launch(App);
 }
 
-/// `foo.hkf` or `FOO.HKF`.
+/// `foo.meldfelt` or `FOO.MELDFELT`.
 fn is_game_file(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case(FILE_EXTENSION))
@@ -77,5 +77,19 @@ fn is_game_file(path: &Path) -> bool {
 fn reset_theme(store: &Store) {
     if let Err(e) = meldfelt_app::theme::reset_theme(store) {
         eprintln!("meldfelt: couldn't reset the theme: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_files_are_dot_meldfelt_in_any_case() {
+        assert!(is_game_file(Path::new("Kim vs Pat.meldfelt")));
+        assert!(is_game_file(Path::new("/tmp/GAME.MELDFELT")));
+        assert!(!is_game_file(Path::new("old.hkf")));
+        assert!(!is_game_file(Path::new("meldfelt")));
+        assert!(!is_game_file(Path::new("--reset-theme")));
     }
 }

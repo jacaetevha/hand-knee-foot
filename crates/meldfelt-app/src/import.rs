@@ -1,4 +1,4 @@
-//! Importing a `.hkf` game file (spec 2026-12-05 §5.3): plan, show the plan
+//! Importing a `.meldfelt` game file (spec 2026-12-05 §5.3): plan, show the plan
 //! when the game is already here, then apply the user's choice.
 
 use chrono::{Local, Utc};
@@ -261,7 +261,7 @@ mod tests {
     fn bad_files_are_refused_with_a_message() {
         let (_dir, store) = store();
         let error = plan_import(&store, &Roster::default(), "hello").unwrap_err();
-        assert_eq!(error, "This isn't a Hand, Knee & Foot game file.");
+        assert_eq!(error, "This isn't a Meldfelt game file.");
     }
 
     #[test]

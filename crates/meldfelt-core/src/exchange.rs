@@ -1,7 +1,7 @@
-//! Game files for sending a game to someone else (`.hkf`; spec 2026-12-05 §5).
+//! Game files for sending a game to someone else (`.meldfelt`; spec 2026-12-05 §5).
 //!
 //! ```text
-//! {"schema_version": 1, "kind": "hkf-game",
+//! {"schema_version": 1, "kind": "meldfelt-game",
 //!  "data": {"game": Game, "players": [{"id": .., "name": ..}]}}
 //! ```
 //! No I/O here: the app reads and writes the files.
@@ -18,8 +18,10 @@ use crate::roster::{Player, Roster};
 use crate::store::SCHEMA_VERSION;
 
 /// File extension of a game file, without the dot.
-pub const FILE_EXTENSION: &str = "hkf";
-const KIND: &str = "hkf-game";
+pub const FILE_EXTENSION: &str = "meldfelt";
+const KIND: &str = "meldfelt-game";
+/// What files written before the app was renamed to Meldfelt say.
+const LEGACY_KIND: &str = "hkf-game";
 
 /// One of the game's players, so the receiver can match them by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,7 +79,7 @@ pub fn export_game(game: &Game, roster: &Roster) -> Result<String, ExchangeError
     .map_err(|e| ExchangeError::Invalid(e.to_string()))
 }
 
-/// Suggested file name: "Kim & Jason vs Pat & Lee – 2026-12-05.hkf", without
+/// Suggested file name: "Kim & Jason vs Pat & Lee – 2026-12-05.meldfelt", without
 /// characters some systems don't allow in file names. `date` is the local
 /// date the game was created.
 pub fn export_file_name(game: &Game, date: NaiveDate) -> String {
@@ -97,7 +99,8 @@ pub fn export_file_name(game: &Game, date: NaiveDate) -> String {
 /// players aren't all named.
 pub fn parse_export(text: &str) -> Result<GameExport, ExchangeError> {
     let probe: Probe = serde_json::from_str(text).map_err(|_| ExchangeError::NotAGameFile)?;
-    if probe.kind != KIND {
+    // Old files say "hkf-game"; one renamed to .meldfelt by hand still imports.
+    if probe.kind != KIND && probe.kind != LEGACY_KIND {
         return Err(ExchangeError::NotAGameFile);
     }
     if probe.schema_version > SCHEMA_VERSION {
@@ -235,11 +238,22 @@ pub(crate) mod tests {
     fn export_then_parse_gives_back_the_game_and_its_players() {
         let (game, roster) = game_and_roster();
         let text = export_game(&game, &roster).unwrap();
-        assert!(text.contains(r#""kind": "hkf-game""#), "{text}");
+        assert!(text.contains(r#""kind": "meldfelt-game""#), "{text}");
         let export = parse_export(&text).unwrap();
         assert_eq!(export.game, game);
         let names: Vec<&str> = export.players.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Kim", "Jason", "Pat", "Lee"]);
+    }
+
+    #[test]
+    fn parse_accepts_the_legacy_kind() {
+        let (game, roster) = game_and_roster();
+        let text = export_game(&game, &roster).unwrap().replacen(
+            r#""kind": "meldfelt-game""#,
+            r#""kind": "hkf-game""#,
+            1,
+        );
+        assert_eq!(parse_export(&text).unwrap().game, game);
     }
 
     #[test]
@@ -260,7 +274,7 @@ pub(crate) mod tests {
             Err(ExchangeError::NotAGameFile)
         );
         assert_eq!(
-            parse_export(r#"{"schema_version": 1, "kind": "hkf-theme", "data": {}}"#),
+            parse_export(r#"{"schema_version": 1, "kind": "meldfelt-theme", "data": {}}"#),
             Err(ExchangeError::NotAGameFile)
         );
     }
@@ -370,11 +384,14 @@ pub(crate) mod tests {
         let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 5).unwrap();
         assert_eq!(
             export_file_name(&game, date),
-            "Kim & Jason vs Pat & Lee – 2026-12-05.hkf"
+            "Kim & Jason vs Pat & Lee – 2026-12-05.meldfelt"
         );
         game.teams[0].name = "A/B: \"C\"".into();
         game.teams[1].name = "D|E?".into();
-        assert_eq!(export_file_name(&game, date), "AB C vs DE – 2026-12-05.hkf");
+        assert_eq!(
+            export_file_name(&game, date),
+            "AB C vs DE – 2026-12-05.meldfelt"
+        );
     }
 
     fn with_data(export: &GameExport) -> String {

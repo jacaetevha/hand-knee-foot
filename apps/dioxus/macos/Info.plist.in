@@ -31,7 +31,7 @@
       <key>UTTypeConformsTo</key><array><string>public.json</string></array>
       <key>UTTypeTagSpecification</key>
       <dict>
-        <key>public.filename-extension</key><array><string>hkf</string></array>
+        <key>public.filename-extension</key><array><string>meldfelt</string></array>
       </dict>
     </dict>
   </array>
