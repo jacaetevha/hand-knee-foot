@@ -130,6 +130,7 @@ These block saving a round, like other round issues. A saved game that fails the
   as for custom presets.
 - New `Store::reset_builtin_preset(id)`: deletes the override file if present (no file is not an
   error). For an id that isn't a built-in it returns the new `StoreError::NotBuiltin`.
+  An override from a newer app version is refused (`UnsupportedSchema`) and left in place.
 - `Store::delete_preset(builtin id)` still refuses (`BuiltinReadOnly`).
 - An unreadable override is quarantined, as for any preset, and the code default is used.
 - An override from a newer app version is left in place and reported in `newer`, and the code

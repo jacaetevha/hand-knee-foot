@@ -240,6 +240,22 @@ impl Store {
         }
     }
 
+    /// `UnsupportedSchema` if `bytes` (the contents of `path`) were written by
+    /// a newer app version. A file whose version cannot be probed is corrupt
+    /// and may be replaced or removed.
+    fn refuse_newer(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+        match serde_json::from_slice::<Probe>(bytes) {
+            Ok(probe) if probe.schema_version > SCHEMA_VERSION => {
+                Err(StoreError::UnsupportedSchema {
+                    file: file_label(path),
+                    found: probe.schema_version,
+                    supported: SCHEMA_VERSION,
+                })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Read the version first; refuse newer files; then parse the envelope.
     /// Returns the value and the revision of the exact bytes parsed.
     pub(crate) fn read_versioned<T: DeserializeOwned>(
@@ -294,16 +310,8 @@ impl Store {
         let existing = Self::current(path)?;
         // Checked first: overwriting a newer file can never succeed, so asking
         // the user about a conflict would be pointless.
-        // A file whose version cannot be probed is corrupt and may be replaced.
-        if let Some(bytes) = &existing
-            && let Ok(probe) = serde_json::from_slice::<Probe>(bytes)
-            && probe.schema_version > SCHEMA_VERSION
-        {
-            return Err(StoreError::UnsupportedSchema {
-                file: file_label(path),
-                found: probe.schema_version,
-                supported: SCHEMA_VERSION,
-            });
+        if let Some(bytes) = &existing {
+            Self::refuse_newer(path, bytes)?;
         }
         if let Some(expected) = expected {
             let file = file_label(path);
@@ -605,12 +613,17 @@ impl Store {
     }
 
     /// Back to the app's own rules: removes the built-in's override, if it
-    /// has one. `NotBuiltin` for any other id.
+    /// has one. `NotBuiltin` for any other id. An override from a newer app
+    /// version is refused (`UnsupportedSchema`) and left in place.
     pub fn reset_builtin_preset(&self, id: &PresetId) -> Result<(), StoreError> {
         if Self::builtin_default(id).is_none() {
             return Err(StoreError::NotBuiltin(id.to_string()));
         }
-        match fs::remove_file(self.preset_path(id)?) {
+        let path = self.preset_path(id)?;
+        if let Some(bytes) = Self::current(&path)? {
+            Self::refuse_newer(&path, &bytes)?;
+        }
+        match fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e.into()),
@@ -1105,6 +1118,22 @@ mod tests {
             Err(StoreError::UnsupportedSchema { .. })
         ));
         assert!(path.exists());
+    }
+
+    #[test]
+    fn reset_never_deletes_an_override_from_a_newer_app_version() {
+        let (dir, store) = store();
+        let path = dir.path().join("presets/builtin-hf.json");
+        fs::write(&path, r#"{"schema_version": 2, "data": {}}"#).unwrap();
+        assert!(matches!(
+            store.reset_builtin_preset(&hf()),
+            Err(StoreError::UnsupportedSchema { .. })
+        ));
+        assert!(path.exists());
+        // A corrupt override can't be from a newer version, so reset removes it.
+        fs::write(&path, "not json").unwrap();
+        store.reset_builtin_preset(&hf()).unwrap();
+        assert!(!path.exists());
     }
 
     #[test]
