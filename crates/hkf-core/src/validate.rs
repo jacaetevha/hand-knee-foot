@@ -49,6 +49,38 @@ pub fn missing_required_books(rules: &RuleSet, entry: &RoundEntry) -> Vec<String
         .collect()
 }
 
+/// Black 3s are melded only when going out, three or four at a time, and
+/// only in a count the rules give a bonus (spec 2026-12-06 §3.4).
+fn black_three_issues(rules: &RuleSet, entry: &RoundEntry) -> Vec<ValidationIssue> {
+    let count = entry.black_threes_melded;
+    let mut issues = Vec::new();
+    if count == 0 {
+        return issues;
+    }
+    let team = Some(entry.team);
+    if count != 3 && count != 4 {
+        issues.push(issue(
+            team,
+            Field::BlackThrees,
+            "Black 3s are melded in threes or fours.",
+        ));
+    } else if !rules.black_three_meld.allows(count) {
+        issues.push(issue(
+            team,
+            Field::BlackThrees,
+            format!("These rules don't allow melding {count} black 3s."),
+        ));
+    }
+    if !entry.went_out {
+        issues.push(issue(
+            team,
+            Field::BlackThrees,
+            "Only the team that goes out can meld black 3s.",
+        ));
+    }
+    issues
+}
+
 /// Books that use more cards of a rank, more 2s or more Jokers than `decks`
 /// hold, counted across every team's books. A book is `book_size` cards:
 /// its 2s and Jokers, and naturals for the rest. Each book involved gets the
@@ -160,6 +192,7 @@ pub fn validate_round(
                 ));
             }
         }
+        issues.extend(black_three_issues(rules, entry));
     }
 
     issues.extend(card_supply_issues(rules, entries, decks));
@@ -402,6 +435,65 @@ mod tests {
                 "too many 2s: this round's books need 9, but 2 decks have only 8",
                 "too many Jokers: this round's books need 5, but 2 decks have only 4",
             ]
+        );
+    }
+
+    #[test]
+    fn black_three_melds_are_three_or_four_by_the_team_going_out_as_the_rules_allow() {
+        use crate::rules::BlackThreeMeld;
+
+        let (a, b) = teams();
+        let rules = {
+            let mut rules = hand_and_foot();
+            rules.required_books.clear(); // going out alone is fine here
+            rules.black_three_meld = BlackThreeMeld {
+                three: 100,
+                four: 0,
+            };
+            rules
+        };
+        let check = |rules: &RuleSet, melded: u8, went_out: bool| -> Vec<String> {
+            let entry = RoundEntry {
+                black_threes_melded: melded,
+                went_out,
+                ..RoundEntry::empty(a)
+            };
+            validate_round(rules, &[a, b], &[entry, RoundEntry::empty(b)], 5)
+                .into_iter()
+                .map(|i| {
+                    assert_eq!((i.team, i.field.clone()), (Some(a), Field::BlackThrees));
+                    i.message
+                })
+                .collect()
+        };
+        assert!(check(&rules, 3, true).is_empty());
+        assert!(check(&rules, 0, false).is_empty());
+        assert_eq!(
+            check(&rules, 2, true),
+            ["Black 3s are melded in threes or fours."]
+        );
+        assert_eq!(
+            check(&rules, 4, true),
+            ["These rules don't allow melding 4 black 3s."]
+        );
+        assert_eq!(
+            check(&rules, 3, false),
+            ["Only the team that goes out can meld black 3s."]
+        );
+        assert_eq!(
+            check(&rules, 5, false),
+            [
+                "Black 3s are melded in threes or fours.",
+                "Only the team that goes out can meld black 3s."
+            ]
+        );
+        let off = RuleSet {
+            black_three_meld: BlackThreeMeld::default(),
+            ..rules.clone()
+        };
+        assert_eq!(
+            check(&off, 3, true),
+            ["These rules don't allow melding 3 black 3s."]
         );
     }
 }

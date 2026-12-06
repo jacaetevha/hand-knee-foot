@@ -99,6 +99,8 @@ pub enum Field {
     },
     WentOut,
     WentDownFirst,
+    /// The black 3s melded going out.
+    BlackThrees,
 }
 
 /// One field-addressable problem with a round entry.
