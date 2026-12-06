@@ -198,6 +198,17 @@ pub enum StoreError {
     Theme(#[from] ThemeError),
 }
 
+/// A `.hkf` game file that can't be imported, or a game that can't be exported.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum ExchangeError {
+    #[error("This isn't a Hand, Knee & Foot game file.")]
+    NotAGameFile,
+    #[error("This game was made by a newer version of the app. Update the app to open it.")]
+    NewerVersion { found: u32, supported: u32 },
+    #[error("This game file can't be used: {0}")]
+    Invalid(String),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
