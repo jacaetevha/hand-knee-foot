@@ -39,6 +39,9 @@ pub struct AppState {
     /// How many conflict dialogs are showing (each counts itself in while
     /// mounted); see [`AppState::modal_open`].
     pub open_dialogs: Signal<u32>,
+    /// The game type picked on Players & Stats this run: `None` until one is
+    /// picked (the most played type is shown), `Some("")` for All games.
+    pub stats_rules: Signal<Option<String>>,
     next_toast: Signal<u64>,
     /// Some notices are worth saying once per run, not on every visit to Home.
     pub warned_newer_games: Signal<bool>,
@@ -99,6 +102,7 @@ impl AppState {
             pending_import: Signal::new(None),
             imports: Signal::new(0),
             open_dialogs: Signal::new(0),
+            stats_rules: Signal::new(None),
             next_toast: Signal::new(0),
             warned_newer_games: Signal::new(false),
             warned_newer_presets: Signal::new(false),

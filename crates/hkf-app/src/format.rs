@@ -28,6 +28,16 @@ pub fn signed(value: Points) -> String {
     }
 }
 
+/// One decimal place, with thousands separators: `3120.46` → `"3,120.5"`,
+/// `-0.46` → `"-0.5"`. For averages.
+pub fn one_decimal(value: f64) -> String {
+    let tenths = (value * 10.0).round();
+    let sign = if tenths < 0.0 { "-" } else { "" };
+    // `as` saturates at the i64 limits; averages never get near them.
+    let tenths = tenths.abs() as i64;
+    format!("{sign}{}.{}", points(tenths / 10), tenths % 10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,5 +58,14 @@ mod tests {
         assert_eq!(signed(1240), "+1,240");
         assert_eq!(signed(-305), "-305");
         assert_eq!(signed(0), "0");
+    }
+
+    #[test]
+    fn one_decimal_rounds_and_groups() {
+        assert_eq!(one_decimal(0.0), "0.0");
+        assert_eq!(one_decimal(780.0), "780.0");
+        assert_eq!(one_decimal(3120.46), "3,120.5");
+        assert_eq!(one_decimal(-0.46), "-0.5");
+        assert_eq!(one_decimal(-0.01), "0.0");
     }
 }
