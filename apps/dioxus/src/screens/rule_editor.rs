@@ -19,13 +19,10 @@ use crate::model::rules_form::{
 };
 use crate::state::{AppState, use_app};
 
-/// Custom rules with their revision (spec §9), or why they can't be edited.
+/// Rules with their revision (spec §9), or why they can't be edited.
 fn load(app: &AppState, id: &PresetId) -> Result<Loaded<RuleSet>, String> {
     match app.store().load_preset(id) {
         Ok(loaded) => Ok(loaded),
-        Err(StoreError::BuiltinReadOnly) => {
-            Err("Built-in rules can't be changed. Duplicate them to make your own.".into())
-        }
         Err(StoreError::NotFound(_)) => Err("These rules don't exist any more.".into()),
         Err(e) => Err(e.to_string()),
     }
@@ -510,10 +507,11 @@ mod tests {
     }
 
     #[test]
-    fn built_in_rules_cannot_be_edited() {
+    fn built_in_rules_open_in_the_editor() {
         let (_dir, store) = temp_store();
         let html = render_route(&store, "/rules/builtin-hkf");
-        assert!(html.contains("Duplicate them"), "{html}");
+        assert!(html.contains("Edit rules"), "{html}");
+        assert!(html.contains(r#"value="Hand, Knee & Foot""#), "{html}");
         let html = render_route(&store, "/rules/no-such-rules");
         assert!(html.contains("don't exist"), "{html}");
     }

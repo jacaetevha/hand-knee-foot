@@ -97,6 +97,9 @@ pub struct Listing<T> {
     pub quarantined: Vec<String>,
     /// Files written by a newer app version, left in place.
     pub newer: Vec<String>,
+    /// Built-in presets whose override file was used (`list_presets` only;
+    /// always empty for games).
+    pub edited: Vec<PresetId>,
 }
 
 impl<T> Default for Listing<T> {
@@ -105,6 +108,7 @@ impl<T> Default for Listing<T> {
             items: Vec::new(),
             quarantined: Vec::new(),
             newer: Vec::new(),
+            edited: Vec::new(),
         }
     }
 }
@@ -467,13 +471,29 @@ impl Store {
         Ok(self.root.join("presets").join(format!("{id}.json")))
     }
 
-    fn is_builtin_preset(id: &PresetId) -> bool {
-        builtin_presets().iter().any(|p| &p.id == id)
+    /// The app's own version of a built-in preset, if `id` is one.
+    fn builtin_default(id: &PresetId) -> Option<RuleSet> {
+        builtin_presets().into_iter().find(|p| &p.id == id)
     }
 
-    /// Built-ins first, then custom presets by name. Unreadable files are
-    /// quarantined; files from a newer app version are reported in `newer`.
+    /// An override always keeps its built-in's id, name and flag, whatever
+    /// the file says: stats group by name, and the editor keys on the id.
+    fn as_builtin(mut rules: RuleSet, default: &RuleSet) -> RuleSet {
+        rules.id = default.id.clone();
+        rules.name = default.name.clone();
+        rules.builtin = true;
+        rules
+    }
+
+    /// Built-ins first, in their fixed order, each from its override file
+    /// (`presets/<builtin id>.json`) when there is a readable one, else from
+    /// code; then custom presets by name. Unreadable files are quarantined;
+    /// files from a newer app version are reported in `newer` and left in
+    /// place (a built-in whose override is one of them shows its default).
+    /// `edited` lists the built-ins whose override was used.
     pub fn list_presets(&self) -> Result<Listing<RuleSet>, StoreError> {
+        let mut builtins = builtin_presets();
+        let mut overridden = Vec::new();
         let mut custom = Vec::new();
         let mut quarantined = Vec::new();
         let mut newer = Vec::new();
@@ -482,8 +502,19 @@ impl Store {
             if !has_extension(&path, "json") {
                 continue;
             }
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
             match self.read_versioned::<RuleSet>(&path) {
-                Ok(loaded) => custom.push(loaded.value),
+                Ok(loaded) => match builtins.iter_mut().find(|b| b.id.as_str() == stem) {
+                    Some(builtin) => {
+                        *builtin = Self::as_builtin(loaded.value, builtin);
+                        overridden.push(builtin.id.clone());
+                    }
+                    None => custom.push(loaded.value),
+                },
                 Err(StoreError::Parse { .. }) => quarantined.push(self.quarantine(&path)?),
                 Err(StoreError::UnsupportedSchema { file, .. }) => newer.push(file), // left in place
                 Err(StoreError::NotFound(_)) => {} // removed since read_dir
@@ -491,26 +522,55 @@ impl Store {
             }
         }
         custom.sort_by_key(|r| r.name.to_lowercase());
-        let mut all = builtin_presets();
-        all.extend(custom);
+        let edited = builtins
+            .iter()
+            .filter(|b| overridden.contains(&b.id))
+            .map(|b| b.id.clone())
+            .collect();
+        let mut items = builtins;
+        items.extend(custom);
         Ok(Listing {
-            items: all,
+            items,
             quarantined,
             newer,
+            edited,
         })
     }
 
-    /// A custom preset with its revision, for editing (spec §9). Built-ins
-    /// live in code and are never loaded from a file.
+    /// A preset with its revision, for editing (spec §9). A built-in comes
+    /// from its override when there is one; otherwise it is the code default
+    /// with an absent revision (an unreadable override is quarantined first).
+    /// An override from a newer app version is an `UnsupportedSchema` error,
+    /// so the editor never offers to replace it.
     pub fn load_preset(&self, id: &PresetId) -> Result<Loaded<RuleSet>, StoreError> {
-        if Self::is_builtin_preset(id) {
-            return Err(StoreError::BuiltinReadOnly);
+        let path = self.preset_path(id)?;
+        let Some(default) = Self::builtin_default(id) else {
+            return self.read_versioned(&path);
+        };
+        match self.read_versioned::<RuleSet>(&path) {
+            Ok(loaded) => Ok(Loaded {
+                value: Self::as_builtin(loaded.value, &default),
+                revision: loaded.revision,
+            }),
+            Err(StoreError::NotFound(_)) => Ok(Loaded {
+                value: default,
+                revision: Revision::absent(),
+            }),
+            Err(StoreError::Parse { .. }) => {
+                self.quarantine(&path)?;
+                Ok(Loaded {
+                    value: default,
+                    revision: Revision::absent(),
+                })
+            }
+            Err(e) => Err(e),
         }
-        self.read_versioned(&self.preset_path(id)?)
     }
 
     /// Save if the file is still at `expected` (`Revision::absent()` for a
-    /// new preset); otherwise `Conflict` or `Deleted`, like games.
+    /// new preset, or a built-in that has no override yet); otherwise
+    /// `Conflict` or `Deleted`, like games. A built-in is saved as its
+    /// override.
     pub fn save_preset(
         &self,
         rules: &RuleSet,
@@ -524,12 +584,19 @@ impl Store {
         self.write_preset(rules, None)
     }
 
+    /// A built-in id is saved as that built-in's override, but only as
+    /// itself: `builtin` set and its own name. `builtin` on any other id is
+    /// refused too.
     fn write_preset(
         &self,
         rules: &RuleSet,
         expected: Option<&Revision>,
     ) -> Result<Revision, StoreError> {
-        if rules.builtin || Self::is_builtin_preset(&rules.id) {
+        let allowed = match Self::builtin_default(&rules.id) {
+            Some(default) => rules.builtin && rules.name == default.name,
+            None => !rules.builtin,
+        };
+        if !allowed {
             return Err(StoreError::BuiltinReadOnly);
         }
         rules.validate()?;
@@ -537,9 +604,23 @@ impl Store {
         self.write_versioned(&path, rules, expected)
     }
 
-    /// Games keep their own rules snapshot, so deleting a preset is always safe.
+    /// Back to the app's own rules: removes the built-in's override, if it
+    /// has one. `NotBuiltin` for any other id.
+    pub fn reset_builtin_preset(&self, id: &PresetId) -> Result<(), StoreError> {
+        if Self::builtin_default(id).is_none() {
+            return Err(StoreError::NotBuiltin(id.to_string()));
+        }
+        match fs::remove_file(self.preset_path(id)?) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Games keep their own rules snapshot, so deleting a preset is always
+    /// safe. Built-ins can't be deleted (reset them instead).
     pub fn delete_preset(&self, id: &PresetId) -> Result<(), StoreError> {
-        if Self::is_builtin_preset(id) {
+        if Self::builtin_default(id).is_some() {
             return Err(StoreError::BuiltinReadOnly);
         }
         let path = self.preset_path(id)?;
@@ -868,7 +949,11 @@ mod tests {
         ));
     }
 
-    use crate::presets::{HAND_AND_FOOT_ID, hand_knee_and_foot};
+    use crate::presets::{HAND_AND_FOOT_ID, HAND_KNEE_AND_FOOT_ID, hand_knee_and_foot};
+
+    fn hf() -> PresetId {
+        PresetId::new(HAND_AND_FOOT_ID)
+    }
 
     #[test]
     fn presets_list_builtins_first_then_custom() {
@@ -903,23 +988,139 @@ mod tests {
     }
 
     #[test]
-    fn builtin_presets_are_read_only() {
-        let (_dir, store) = store();
+    fn an_edited_built_in_is_saved_as_its_override_and_listed_in_its_place() {
+        let (dir, store) = store();
+        let loaded = store.load_preset(&hf()).unwrap();
+        assert_eq!(loaded.value, hand_and_foot());
+        assert!(loaded.revision.is_absent());
+
+        let mut edited = loaded.value.clone();
+        edited.going_out_bonus = 250;
+        let revision = store.save_preset(&edited, &loaded.revision).unwrap();
+        assert!(dir.path().join("presets/builtin-hf.json").is_file());
+        let again = store.load_preset(&hf()).unwrap();
+        assert_eq!(again.value, edited);
+        assert_eq!(again.revision, revision);
+        // Saving as if there were no override is a conflict, like any preset.
         assert!(matches!(
-            store.save_preset(&hand_and_foot(), &Revision::absent()),
+            store.save_preset(&edited, &Revision::absent()),
+            Err(StoreError::Conflict { .. })
+        ));
+
+        let listing = store.list_presets().unwrap();
+        let names: Vec<&str> = listing.items.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Hand & Foot", "Hand, Knee & Foot"]); // never a custom preset
+        assert_eq!(listing.items[0], edited);
+        assert_eq!(listing.edited, [hf()]);
+    }
+
+    #[test]
+    fn reset_removes_the_override_even_when_it_matches_the_default() {
+        let (dir, store) = store();
+        store
+            .save_preset(&hand_and_foot(), &Revision::absent())
+            .unwrap();
+        assert_eq!(store.list_presets().unwrap().edited, [hf()]);
+        store.reset_builtin_preset(&hf()).unwrap();
+        assert!(!dir.path().join("presets/builtin-hf.json").exists());
+        assert!(store.list_presets().unwrap().edited.is_empty());
+        assert!(store.load_preset(&hf()).unwrap().revision.is_absent());
+        store.reset_builtin_preset(&hf()).unwrap(); // nothing to remove: fine
+        let custom = hand_and_foot().duplicate("Mine");
+        assert!(matches!(
+            store.reset_builtin_preset(&custom.id),
+            Err(StoreError::NotBuiltin(_))
+        ));
+    }
+
+    #[test]
+    fn built_ins_keep_their_id_and_name_and_cannot_be_deleted() {
+        let (_dir, store) = store();
+        let mut renamed = hand_and_foot();
+        renamed.name = "My Hand & Foot".into();
+        assert!(matches!(
+            store.save_preset(&renamed, &Revision::absent()),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+        let mut moved = hand_and_foot();
+        moved.id = PresetId::new("my-hf");
+        assert!(matches!(
+            store.save_preset_overwrite(&moved),
             Err(StoreError::BuiltinReadOnly)
         ));
         let mut sneaky = hand_and_foot().duplicate("x");
-        sneaky.id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
+        sneaky.id = hf();
         assert!(matches!(
             store.save_preset_overwrite(&sneaky),
             Err(StoreError::BuiltinReadOnly)
         ));
-        let id = crate::ids::PresetId::new(HAND_AND_FOOT_ID);
         assert!(matches!(
-            store.delete_preset(&id),
+            store.delete_preset(&hf()),
             Err(StoreError::BuiltinReadOnly)
         ));
+        store
+            .save_preset(&hand_and_foot(), &Revision::absent())
+            .unwrap();
+        assert!(matches!(
+            store.delete_preset(&hf()),
+            Err(StoreError::BuiltinReadOnly)
+        ));
+    }
+
+    #[test]
+    fn a_corrupt_override_is_quarantined_and_the_default_used() {
+        let (dir, store) = store();
+        let path = dir.path().join("presets/builtin-hkf.json");
+        fs::write(&path, "not json").unwrap();
+        let listing = store.list_presets().unwrap();
+        assert_eq!(listing.quarantined, ["builtin-hkf.json".to_string()]);
+        assert_eq!(listing.items[1], hand_knee_and_foot());
+        assert!(listing.edited.is_empty());
+        assert!(quarantine_has(dir.path(), "-builtin-hkf.json"));
+
+        fs::write(&path, "not json").unwrap();
+        let loaded = store
+            .load_preset(&PresetId::new(HAND_KNEE_AND_FOOT_ID))
+            .unwrap();
+        assert_eq!(loaded.value, hand_knee_and_foot());
+        assert!(loaded.revision.is_absent());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_newer_override_is_reported_left_alone_and_never_replaced() {
+        let (dir, store) = store();
+        let path = dir.path().join("presets/builtin-hf.json");
+        fs::write(&path, r#"{"schema_version": 2, "data": {}}"#).unwrap();
+        let listing = store.list_presets().unwrap();
+        assert_eq!(listing.newer, ["builtin-hf.json".to_string()]);
+        assert_eq!(listing.items[0], hand_and_foot());
+        assert!(listing.edited.is_empty());
+        assert!(matches!(
+            store.load_preset(&hf()),
+            Err(StoreError::UnsupportedSchema { .. })
+        ));
+        assert!(matches!(
+            store.save_preset_overwrite(&hand_and_foot()),
+            Err(StoreError::UnsupportedSchema { .. })
+        ));
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn an_override_always_keeps_its_built_ins_id_and_name() {
+        let (dir, store) = store();
+        let mut odd = hand_and_foot().duplicate("Renamed by hand");
+        odd.going_out_bonus = 300;
+        store
+            .write_versioned(&dir.path().join("presets/builtin-hf.json"), &odd, None)
+            .unwrap();
+        let loaded = store.load_preset(&hf()).unwrap();
+        assert_eq!(loaded.value.id, hf());
+        assert_eq!(loaded.value.name, "Hand & Foot");
+        assert!(loaded.value.builtin);
+        assert_eq!(loaded.value.going_out_bonus, 300);
+        assert_eq!(store.list_presets().unwrap().items[0], loaded.value);
     }
 
     #[test]
@@ -957,10 +1158,10 @@ mod tests {
             store.load_preset(&mine.id),
             Err(StoreError::NotFound(_))
         ));
-        assert!(matches!(
-            store.load_preset(&PresetId::new(HAND_AND_FOOT_ID)),
-            Err(StoreError::BuiltinReadOnly)
-        ));
+        // A built-in without an override is the app's own version.
+        let builtin = store.load_preset(&hf()).unwrap();
+        assert_eq!(builtin.value, hand_and_foot());
+        assert!(builtin.revision.is_absent());
     }
 
     #[test]

@@ -188,8 +188,10 @@ pub enum StoreError {
     },
     #[error("{0} not found")]
     NotFound(String),
-    #[error("built-in presets cannot be changed or deleted")]
+    #[error("built-in rule sets keep their name and id, and can't be deleted")]
     BuiltinReadOnly,
+    #[error("`{0}` is not a built-in rule set")]
+    NotBuiltin(String),
     #[error("`{0}` is not a valid id")]
     InvalidId(String),
     #[error("no data folder is available on this system")]
