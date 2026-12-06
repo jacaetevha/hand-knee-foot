@@ -7,7 +7,7 @@ use hkf_core::cards::{CardValues, Rank};
 use hkf_core::game::{Game, RoundRecord, Team};
 use hkf_core::ids::{PlayerId, TeamId};
 use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
-use hkf_core::rules::{BookKind, RuleSet};
+use hkf_core::rules::{BlackThreeMeld, BookKind, RuleSet};
 use hkf_core::scoring::{RoundEntry, score_entry};
 use hkf_core::validate::validate_round;
 use proptest::prelude::*;
@@ -30,9 +30,13 @@ fn mutated_rules() -> impl Strategy<Value = RuleSet> {
         prop::collection::vec(points(), 5),
         prop::collection::vec(any::<bool>(), 5),
     );
-    (preset(), sizes, values, books)
+    let meld = (
+        prop_oneof![Just(0), points()],
+        prop_oneof![Just(0), points()],
+    );
+    (preset(), sizes, values, books, meld)
         .prop_map(
-            |(mut rules, (book_size, max_wilds), v, (book_points, allow_wilds))| {
+            |(mut rules, (book_size, max_wilds), v, (book_points, allow_wilds), (three, four))| {
                 rules.book_size = book_size;
                 rules.max_wilds_in_dirty = max_wilds;
                 rules.card_values = CardValues {
@@ -49,6 +53,7 @@ fn mutated_rules() -> impl Strategy<Value = RuleSet> {
                         book_type.allow_wilds = allow_wilds[i % allow_wilds.len()];
                     }
                 }
+                rules.black_three_meld = BlackThreeMeld { three, four };
                 rules
             },
         )
@@ -87,9 +92,10 @@ fn entry() -> impl Strategy<Value = RoundEntry> {
         any::<u32>(),
         any::<bool>(),
         any::<bool>(),
+        prop::sample::select(vec![0u8, 3, 4]),
     )
         .prop_map(
-            |(team, books, laid, caught, other, held, first, out)| RoundEntry {
+            |(team, books, laid, caught, other, held, first, out, black_threes)| RoundEntry {
                 team,
                 books,
                 red_threes_laid: laid,
@@ -98,6 +104,7 @@ fn entry() -> impl Strategy<Value = RoundEntry> {
                 held_points: held,
                 went_down_first: first,
                 went_out: out,
+                black_threes_melded: black_threes,
             },
         )
 }

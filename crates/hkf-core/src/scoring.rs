@@ -20,6 +20,13 @@ pub struct RoundEntry {
     pub held_points: u32,
     pub went_down_first: bool,
     pub went_out: bool,
+    /// Black 3s melded when going out: 0, 3 or 4. Absent in older files.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub black_threes_melded: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 impl RoundEntry {
@@ -33,6 +40,7 @@ impl RoundEntry {
             held_points: 0,
             went_down_first: false,
             went_out: false,
+            black_threes_melded: 0,
         }
     }
 }
@@ -65,6 +73,8 @@ pub struct RoundScore {
     pub red_threes: Points,
     pub went_down_first_bonus: Points,
     pub going_out_bonus: Points,
+    /// The black-3 meld bonus plus the melded cards' own value.
+    pub black_three_meld: Points,
     /// Always ≤ 0.
     pub held_penalty: Points,
     pub total: Points,
@@ -98,6 +108,13 @@ pub fn score_entry(rules: &RuleSet, entry: &RoundEntry) -> RoundScore {
     } else {
         0
     };
+    // The cards' own value is counted here, so the players must not also
+    // count them in "other cards on the table".
+    let black_three_meld = match entry.black_threes_melded {
+        count @ (3 | 4) => Points::from(rules.black_three_meld.bonus(count))
+            .saturating_add(pts(u32::from(count), rules.card_values.black_three)),
+        _ => 0,
+    };
     let other_table_points = Points::from(entry.other_table_points);
     let held_penalty = -Points::from(entry.held_points);
     let total = [
@@ -106,6 +123,7 @@ pub fn score_entry(rules: &RuleSet, entry: &RoundEntry) -> RoundScore {
         red_threes,
         went_down_first_bonus,
         going_out_bonus,
+        black_three_meld,
         held_penalty,
     ]
     .into_iter()
@@ -118,6 +136,7 @@ pub fn score_entry(rules: &RuleSet, entry: &RoundEntry) -> RoundScore {
         red_threes,
         went_down_first_bonus,
         going_out_bonus,
+        black_three_meld,
         held_penalty,
         total,
     }
@@ -175,6 +194,44 @@ mod tests {
         };
         assert_eq!(score_entry(&hand_and_foot(), &entry).total, 0);
         assert_eq!(score_entry(&hand_knee_and_foot(), &entry).total, 100);
+    }
+
+    #[test]
+    fn black_three_meld_adds_its_bonus_and_the_cards() {
+        use crate::rules::BlackThreeMeld;
+
+        let mut rules = hand_and_foot();
+        rules.black_three_meld = BlackThreeMeld {
+            three: 100,
+            four: 200,
+        };
+        let entry = |n| RoundEntry {
+            black_threes_melded: n,
+            ..RoundEntry::empty(TeamId::new())
+        };
+        let three = score_entry(&rules, &entry(3));
+        assert_eq!(three.black_three_meld, 115); // 100 + 3 × 5
+        assert_eq!(three.total, 115);
+        assert_eq!(score_entry(&rules, &entry(4)).black_three_meld, 220); // 200 + 4 × 5
+        let none = score_entry(&rules, &entry(0));
+        assert_eq!((none.black_three_meld, none.total), (0, 0));
+    }
+
+    #[test]
+    fn black_threes_melded_is_left_out_of_json_when_zero() {
+        let entry = RoundEntry::empty(TeamId::new());
+        let json = serde_json::to_value(&entry).unwrap();
+        assert!(json.get("black_threes_melded").is_none(), "{json}");
+        let back: RoundEntry = serde_json::from_value(json).unwrap();
+        assert_eq!(back.black_threes_melded, 0);
+        let melded = RoundEntry {
+            black_threes_melded: 4,
+            ..entry
+        };
+        assert_eq!(
+            serde_json::to_value(&melded).unwrap()["black_threes_melded"],
+            4
+        );
     }
 
     #[test]

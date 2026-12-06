@@ -80,6 +80,36 @@ pub struct RequiredBook {
     pub count: u8,
 }
 
+/// Bonus for melding black 3s when going out, three or four at a time.
+/// A count whose bonus is 0 isn't allowed; both 0 means no black-3 meld at
+/// all (the UI hides it). Negative values are allowed, like other bonuses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlackThreeMeld {
+    pub three: i32,
+    pub four: i32,
+}
+
+impl BlackThreeMeld {
+    /// Neither count is allowed.
+    pub fn is_off(&self) -> bool {
+        self.three == 0 && self.four == 0
+    }
+
+    /// May `count` black 3s be melded? Only 3 or 4, and only with a bonus.
+    pub fn allows(&self, count: u8) -> bool {
+        self.bonus(count) != 0
+    }
+
+    /// The bonus for melding `count` black 3s (0 for any other count).
+    pub fn bonus(&self, count: u8) -> i32 {
+        match count {
+            3 => self.three,
+            4 => self.four,
+            _ => 0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleSet {
     pub id: PresetId,
@@ -98,6 +128,10 @@ pub struct RuleSet {
     pub required_books: Vec<RequiredBook>,
     pub going_out_bonus: i32,
     pub going_down_first_bonus: i32,
+    /// Black-3 meld bonuses. Absent in files saved before it existed (both
+    /// 0, so their scores don't change), and left out again when both are 0.
+    #[serde(default, skip_serializing_if = "BlackThreeMeld::is_off")]
+    pub black_three_meld: BlackThreeMeld,
     /// Play-rule reminders shown in the UI (not enforced).
     pub notes: String,
 }
@@ -435,5 +469,51 @@ mod tests {
         assert_eq!(copy.name, "Grandma's rules");
         assert_ne!(copy.id, hand_knee_and_foot().id);
         assert_eq!(copy.book_types, hand_knee_and_foot().book_types);
+    }
+
+    #[test]
+    fn black_three_meld_allows_each_count_that_has_a_bonus() {
+        let meld = BlackThreeMeld {
+            three: 100,
+            four: 0,
+        };
+        assert!(meld.allows(3));
+        assert!(!meld.allows(4));
+        assert!(!meld.allows(2));
+        assert!(!meld.is_off());
+        assert!(BlackThreeMeld::default().is_off());
+        // Negative bonuses are allowed, like other bonuses in custom rules.
+        assert!(
+            BlackThreeMeld {
+                three: -50,
+                four: 0
+            }
+            .allows(3)
+        );
+    }
+
+    #[test]
+    fn rules_without_a_black_three_meld_save_and_load_without_it() {
+        let mut rules = hand_knee_and_foot();
+        rules.black_three_meld = BlackThreeMeld::default();
+        let json = serde_json::to_value(&rules).unwrap();
+        assert!(json.get("black_three_meld").is_none(), "{json}");
+        let back: RuleSet = serde_json::from_value(json).unwrap();
+        assert_eq!(back, rules);
+
+        rules.black_three_meld = BlackThreeMeld {
+            three: 100,
+            four: 200,
+        };
+        let json = serde_json::to_value(&rules).unwrap();
+        assert_eq!(json["black_three_meld"]["four"], 200);
+    }
+
+    #[test]
+    fn a_preset_saved_before_black_threes_loads_with_the_meld_off() {
+        let text = include_str!("../tests/fixtures/v1/preset.json");
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        let rules: RuleSet = serde_json::from_value(file["data"].clone()).unwrap();
+        assert!(rules.black_three_meld.is_off());
     }
 }

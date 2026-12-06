@@ -429,4 +429,19 @@ mod tests {
         assert_eq!(default_team_name(&["Jason", "Kim"]), "Jason & Kim");
         assert_eq!(default_team_name(&["Pat"]), "Pat");
     }
+
+    #[test]
+    fn a_game_saved_before_black_threes_loads_with_them_off() {
+        let text = include_str!("../tests/fixtures/v1/game.json");
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        let game: Game = serde_json::from_value(file["data"].clone()).unwrap();
+        assert!(game.rules.black_three_meld.is_off());
+        assert!(!game.rounds.is_empty());
+        assert!(
+            game.rounds
+                .iter()
+                .flat_map(|r| &r.entries)
+                .all(|e| e.black_threes_melded == 0)
+        );
+    }
 }

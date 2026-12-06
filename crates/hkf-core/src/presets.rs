@@ -4,7 +4,8 @@
 use crate::cards::{CardValues, Rank};
 use crate::ids::{BookTypeId, PresetId};
 use crate::rules::{
-    BookKind, BookType, Pile, RedThree, RequiredBook, RoundRule, RuleSet, SpecialRank,
+    BlackThreeMeld, BookKind, BookType, Pile, RedThree, RequiredBook, RoundRule, RuleSet,
+    SpecialRank,
 };
 
 pub const HAND_AND_FOOT_ID: &str = "builtin-hf";
@@ -54,6 +55,7 @@ pub fn hand_and_foot() -> RuleSet {
         required_books: vec![],
         going_out_bonus: 100,
         going_down_first_bonus: 0,
+        black_three_meld: BlackThreeMeld::default(),
         notes: "Dirty books may contain at most 3 wild cards.".to_string(),
     }
 }
@@ -99,6 +101,7 @@ pub fn hand_knee_and_foot() -> RuleSet {
         required_books: required,
         going_out_bonus: 100,
         going_down_first_bonus: 100,
+        black_three_meld: BlackThreeMeld::default(),
         notes: "Making book: one clean, one dirty, one wild-card, one 5s and one 7s book are \
                 required before going out. Dirty books may contain at most 3 wild cards."
             .to_string(),
