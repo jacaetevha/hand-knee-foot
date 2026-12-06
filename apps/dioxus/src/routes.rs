@@ -40,7 +40,7 @@ pub enum Route {
         Players {},
         #[route("/rules")]
         Rules {},
-        /// Custom presets only; built-ins are duplicated, not edited.
+        /// Any rule set; a built-in keeps its name and can be reset.
         #[route("/rules/:id")]
         RuleEditor { id: PresetId },
         #[route("/themes")]

@@ -15,7 +15,7 @@ pub mod themes;
 use dioxus::prelude::*;
 use hkf_core::error::GameError;
 use hkf_core::game::Game;
-use hkf_core::ids::GameId;
+use hkf_core::ids::{GameId, PresetId};
 use hkf_core::rules::RuleSet;
 
 use crate::app::Route;
@@ -54,9 +54,10 @@ pub fn list_games(app: &mut AppState) -> Vec<Game> {
     }
 }
 
-/// Built-in and custom rule sets, with a toast for any file set aside. On
-/// error, the built-ins alone (they need no files).
-pub fn list_presets(app: &mut AppState) -> Vec<RuleSet> {
+/// Built-in and custom rule sets, and the built-ins that have been edited,
+/// with a toast for any file set aside. On error, the built-ins alone (they
+/// need no files).
+pub fn list_presets_with_edits(app: &mut AppState) -> (Vec<RuleSet>, Vec<PresetId>) {
     match app.store().list_presets() {
         Ok(listing) => {
             for file in &listing.quarantined {
@@ -71,13 +72,18 @@ pub fn list_presets(app: &mut AppState) -> Vec<RuleSet> {
                     listing.newer.len()
                 ));
             }
-            listing.items
+            (listing.items, listing.edited)
         }
         Err(e) => {
             app.error(format!("Couldn't list rule sets: {e}"));
-            hkf_core::presets::builtin_presets()
+            (hkf_core::presets::builtin_presets(), Vec::new())
         }
     }
+}
+
+/// [`list_presets_with_edits`] without the edits (New Game).
+pub fn list_presets(app: &mut AppState) -> Vec<RuleSet> {
+    list_presets_with_edits(app).0
 }
 
 /// A game screen's state: the loaded session (or why it couldn't load) and

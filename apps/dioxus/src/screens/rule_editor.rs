@@ -1,5 +1,7 @@
 //! Rule editor: every `RuleSet` field, with the core's problems shown next
-//! to the section they belong to (spec §3.1, §8.8). Custom rule sets only.
+//! to the section they belong to (spec §3.1, §8.8). A built-in keeps its
+//! name, has no Delete, and can be reset to the app's rules once edited
+//! (rules-and-stats spec §5.2).
 
 use dioxus::prelude::*;
 use hkf_core::cards::Rank;
@@ -44,10 +46,12 @@ pub fn RuleEditor(id: PresetId) -> Element {
     let mut confirm_cancel = use_signal(|| false);
     // A save that hit a change or delete made elsewhere.
     let mut conflict = use_signal(|| None::<ConflictKind>);
+    // "Reset to default" asks first.
+    let mut confirm_reset = use_signal(|| false);
 
     let loaded = stored.read().clone();
-    let saved = match loaded {
-        Ok(loaded) => loaded.value,
+    let (saved, revision) = match loaded {
+        Ok(loaded) => (loaded.value, loaded.revision),
         Err(message) => {
             return rsx! {
                 main { class: "page",
@@ -62,6 +66,9 @@ pub fn RuleEditor(id: PresetId) -> Element {
     };
 
     let rules = draft();
+    let builtin = saved.builtin;
+    // Only an edited built-in has a file (its override) to reset.
+    let can_reset = builtin && !revision.is_absent();
     let errors = rules.validate_all();
     let dirty = rules != saved;
     let problems = errors.len();
@@ -122,6 +129,23 @@ pub fn RuleEditor(id: PresetId) -> Element {
         conflict.set(None);
         save(true);
     };
+    // Remove the override and show the app's own rules.
+    let reset = move |_: MouseEvent| {
+        confirm_reset.set(false);
+        let id = draft.peek().id.clone();
+        let store = app.store();
+        match store
+            .reset_builtin_preset(&id)
+            .and_then(|()| store.load_preset(&id))
+        {
+            Ok(loaded) => {
+                draft.set(loaded.value.clone());
+                stored.set(Ok(loaded));
+                app.info("Back to the app's rules.");
+            }
+            Err(e) => app.error(format!("Couldn't reset the rules: {e}")),
+        }
+    };
 
     rsx! {
         main { class: "page rule-editor",
@@ -158,12 +182,26 @@ pub fn RuleEditor(id: PresetId) -> Element {
                 h2 { "Name and notes" }
                 label { class: "field",
                     "Name"
-                    input { value: "{rules.name}", oninput: move |e| draft.write().name = e.value() }
+                    input { value: "{rules.name}", readonly: builtin, oninput: move |e| draft.write().name = e.value() }
+                }
+                if builtin {
+                    p { class: "faint", "Built-in rules keep their name. Duplicate them to make a set of your own." }
                 }
                 Problems { messages: messages(&errors, RulesField::Name) }
                 label { class: "field",
                     "Notes (shown while scoring; not enforced)"
                     textarea { value: "{rules.notes}", oninput: move |e| draft.write().notes = e.value() }
+                }
+                if can_reset {
+                    div { class: "row",
+                        if confirm_reset() {
+                            span { class: "error", "Reset {saved.name} to the app's rules? Your changes to it are lost." }
+                            button { class: "danger", onclick: reset, "Reset" }
+                            button { class: "ghost", onclick: move |_| confirm_reset.set(false), "Keep my changes" }
+                        } else {
+                            button { onclick: move |_| confirm_reset.set(true), "Reset to default" }
+                        }
+                    }
                 }
             }
 
@@ -418,6 +456,15 @@ pub fn RuleEditor(id: PresetId) -> Element {
                     ValueField { label: "Going out bonus", value: rules.going_out_bonus, on_change: move |n| draft.write().going_out_bonus = n }
                     ValueField { label: "Going down first bonus", value: rules.going_down_first_bonus, on_change: move |n| draft.write().going_down_first_bonus = n }
                 }
+                h3 { "Black 3 meld bonus" }
+                p { class: "muted",
+                    "For black 3s melded when going out, three or four at a time; their card points are added too. "
+                    "A count worth 0 can't be melded. 0 and 0 turns the meld off."
+                }
+                div { class: "score-grid",
+                    ValueField { label: "3 black 3s", value: rules.black_three_meld.three, on_change: move |n| draft.write().black_three_meld.three = n }
+                    ValueField { label: "4 black 3s", value: rules.black_three_meld.four, on_change: move |n| draft.write().black_three_meld.four = n }
+                }
             }
         }
     }
@@ -476,7 +523,7 @@ fn BookTypeSelect(
 
 #[cfg(test)]
 mod tests {
-    use hkf_core::presets::hand_knee_and_foot;
+    use hkf_core::presets::{hand_and_foot, hand_knee_and_foot};
     use hkf_core::store::Revision;
 
     use crate::testing::{render_route, temp_store};
@@ -498,9 +545,18 @@ mod tests {
             ">7s<",
             "Making book",
             "Going down first bonus",
+            "Black 3 meld bonus",
+            "3 black 3s",
+            "4 black 3s",
+            "0 and 0 turns the meld off.",
         ] {
             assert!(html.contains(text), "{text}: {html}");
         }
+        assert!(
+            !html.contains("readonly"),
+            "custom names can change: {html}"
+        );
+        assert!(!html.contains("Reset to default"), "{html}");
         // Nothing changed yet, so there is nothing to save.
         assert!(html.contains(r#"class="primary big" disabled"#), "{html}");
         assert!(!html.contains("problem"), "{html}");
@@ -514,5 +570,25 @@ mod tests {
         assert!(html.contains(r#"value="Hand, Knee & Foot""#), "{html}");
         let html = render_route(&store, "/rules/no-such-rules");
         assert!(html.contains("don't exist"), "{html}");
+    }
+
+    #[test]
+    fn a_built_in_keeps_its_name_and_offers_reset_once_edited() {
+        let (_dir, store) = temp_store();
+        let html = render_route(&store, "/rules/builtin-hf");
+        assert!(html.contains("Edit rules"), "{html}");
+        assert!(html.contains(r#"value="Hand & Foot""#), "{html}");
+        assert!(html.contains("readonly"), "{html}");
+        assert!(
+            !html.contains("Reset to default"),
+            "nothing to reset yet: {html}"
+        );
+
+        let mut edited = hand_and_foot();
+        edited.going_out_bonus = 250;
+        store.save_preset(&edited, &Revision::absent()).unwrap();
+        let html = render_route(&store, "/rules/builtin-hf");
+        assert!(html.contains("Reset to default"), "{html}");
+        assert!(html.contains(r#"value="250""#), "{html}");
     }
 }
