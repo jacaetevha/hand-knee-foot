@@ -41,7 +41,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
 echo "==> Rendering screens"
-HKF_SNAPSHOT_DIR="$WORK/html" cargo test -q -p meldfelt write_snapshots -- --ignored >/dev/null
+MELDFELT_SNAPSHOT_DIR="$WORK/html" cargo test -q -p meldfelt write_snapshots -- --ignored >/dev/null
 
 # Each page gets its own throwaway profile, so a Firefox you have open is never touched.
 shoot() {

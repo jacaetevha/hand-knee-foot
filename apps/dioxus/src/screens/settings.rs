@@ -83,7 +83,7 @@ pub fn Settings() -> Element {
 
             section { class: "card",
                 h2 { "About" }
-                p { class: "muted", "Hand, Knee & Foot scorer, version {VERSION}." }
+                p { class: "muted", "Meldfelt, a scorer for Hand & Foot and Hand, Knee & Foot. Version {VERSION}." }
             }
         }
     }

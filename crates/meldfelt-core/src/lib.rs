@@ -1,4 +1,4 @@
-//! Core logic for the Hand & Foot / Hand, Knee & Foot scorer.
+//! Core logic for Meldfelt, the Hand & Foot / Hand, Knee & Foot scorer.
 //!
 //! The UI apps never compute scores themselves: they send inputs here and
 //! render what comes back.

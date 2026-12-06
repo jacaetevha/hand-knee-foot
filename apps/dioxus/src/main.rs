@@ -1,6 +1,6 @@
 //! `meldfelt [--reset-theme] [<game>.hkf ...]`
 //!
-//! `HKF_DATA_DIR=<folder>` uses that folder instead of the OS data folder
+//! `MELDFELT_DATA_DIR=<folder>` uses that folder instead of the OS data folder
 //! (for trying things out without touching real games). `.hkf` paths are
 //! imported once the window is up.
 
@@ -17,7 +17,7 @@ use meldfelt_core::exchange::FILE_EXTENSION;
 use meldfelt_core::store::Store;
 
 fn main() {
-    let opened = match std::env::var_os("HKF_DATA_DIR") {
+    let opened = match std::env::var_os("MELDFELT_DATA_DIR") {
         Some(dir) => Store::open(dir),
         None => Store::open_default(),
     };
@@ -40,7 +40,7 @@ fn main() {
     }
 
     let window = WindowBuilder::new()
-        .with_title("Hand, Knee & Foot")
+        .with_title("Meldfelt")
         .with_inner_size(LogicalSize::new(1180.0, 820.0))
         .with_min_inner_size(LogicalSize::new(768.0, 560.0));
     let from_finder = opener.clone();

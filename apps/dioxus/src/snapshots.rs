@@ -1,6 +1,6 @@
 //! A visual-review tool, not a check: writes each screen, with a game in
 //! progress, as a standalone HTML file to open in any browser. Run with
-//! `HKF_SNAPSHOT_DIR=/some/dir cargo test -p meldfelt write_snapshots -- --ignored`.
+//! `MELDFELT_SNAPSHOT_DIR=/some/dir cargo test -p meldfelt write_snapshots -- --ignored`.
 
 use chrono::Utc;
 use meldfelt_core::book::BookEntry;
@@ -14,8 +14,9 @@ use crate::testing::{play_round, render_route_full, saved_game, temp_store};
 #[test]
 #[ignore]
 fn write_snapshots() {
-    let out =
-        std::path::PathBuf::from(std::env::var("HKF_SNAPSHOT_DIR").expect("set HKF_SNAPSHOT_DIR"));
+    let out = std::path::PathBuf::from(
+        std::env::var("MELDFELT_SNAPSHOT_DIR").expect("set MELDFELT_SNAPSHOT_DIR"),
+    );
     std::fs::create_dir_all(&out).unwrap();
     let (_dir, store) = temp_store();
 

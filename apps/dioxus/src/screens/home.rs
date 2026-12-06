@@ -21,8 +21,8 @@ pub fn Home() -> Element {
                 pre { class: "ascii", "aria-hidden": "true",
     "┌─────┐┌─────┐┌─────┐\n│A    ││K    ││Q    │\n│  ♠  ││  ♥  ││  ♣  │\n│    A││    K││    Q│\n└─────┘└─────┘└─────┘"
                 }
-                h1 { "Hand, Knee & Foot" }
-                p { class: "muted", "Score Hand & Foot and Hand, Knee & Foot without the scratch pad." }
+                h1 { "Meldfelt" }
+                p { class: "muted", "Score every book. Keep the felt honest & easy." }
             }
             div { class: "columns",
                 if let Some(game) = resume {
@@ -91,6 +91,11 @@ mod tests {
     fn home_without_games_offers_a_new_game() {
         let (_dir, store) = temp_store();
         let html = render_route(&store, "/");
+        assert!(html.contains("<h1>Meldfelt</h1>"), "{html}");
+        assert!(
+            html.contains("Score every book. Keep the felt honest & easy."),
+            "{html}"
+        );
         assert!(html.contains("New game"), "{html}");
         assert!(!html.contains("Resume"), "{html}");
         // The theme and fonts are in the document.

@@ -55,7 +55,7 @@ fn Check() -> Element {
                 Ok(json) => json,
                 Err(e) => format!("{{\"error\": \"{e:?}\"}}"),
             };
-            let ok = result.contains(r#""home":"Hand, Knee & Foot""#)
+            let ok = result.contains(r#""home":"Meldfelt""#)
                 && result.contains(r#""after_click":"New game""#)
                 && result.contains(r#""fonts":true"#)
                 && result.contains(
@@ -72,7 +72,7 @@ fn Check() -> Element {
 }
 
 fn data_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("hkf-live-check-{}", std::process::id()))
+    std::env::temp_dir().join(format!("meldfelt-live-check-{}", std::process::id()))
 }
 
 fn main() {

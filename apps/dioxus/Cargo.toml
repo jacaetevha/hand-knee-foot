@@ -3,7 +3,7 @@ name = "meldfelt"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Hand & Foot / Hand, Knee & Foot scorer: Dioxus desktop app"
+description = "Meldfelt, a Hand & Foot / Hand, Knee & Foot scorer: Dioxus desktop app"
 
 [[bin]]
 name = "meldfelt"

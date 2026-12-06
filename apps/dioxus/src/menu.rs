@@ -12,7 +12,7 @@ use crate::exchange;
 use crate::routes::Route;
 use crate::state::use_app;
 
-pub const APP_NAME: &str = "Hand, Knee & Foot";
+pub const APP_NAME: &str = "Meldfelt";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
@@ -53,10 +53,10 @@ impl Action {
 
     pub fn id(self) -> &'static str {
         match self {
-            Action::Import => "hkf-import",
-            Action::Export => "hkf-export",
-            Action::Settings => "hkf-settings",
-            Action::Quit => "hkf-quit",
+            Action::Import => "meldfelt-import",
+            Action::Export => "meldfelt-export",
+            Action::Settings => "meldfelt-settings",
+            Action::Quit => "meldfelt-quit",
         }
     }
 
@@ -122,7 +122,7 @@ pub fn layout(platform: Platform) -> Vec<Section> {
     let export = action(Action::Export, "Export Game…", "CmdOrCtrl+E");
     let settings = action(Action::Settings, "Settings…", "CmdOrCtrl+Comma");
     // Explicit, so an unbundled `cargo run` doesn't say "About meldfelt".
-    let about = Entry::Standard(About, Some("About Hand, Knee & Foot"));
+    let about = Entry::Standard(About, Some("About Meldfelt"));
     let help = Section {
         title: "Help",
         entries: vec![about.clone()],
@@ -140,7 +140,7 @@ pub fn layout(platform: Platform) -> Vec<Section> {
                     standard_entry(HideOthers),
                     standard_entry(ShowAll),
                     Entry::Separator,
-                    Entry::Standard(Quit, Some("Quit Hand, Knee & Foot")),
+                    Entry::Standard(Quit, Some("Quit Meldfelt")),
                 ],
             },
             Section {
@@ -379,14 +379,8 @@ mod tests {
             ]
         );
         let app_menu = &layout(Platform::Mac)[0].entries;
-        assert!(app_menu.contains(&Entry::Standard(
-            Standard::About,
-            Some("About Hand, Knee & Foot")
-        )));
-        assert!(app_menu.contains(&Entry::Standard(
-            Standard::Quit,
-            Some("Quit Hand, Knee & Foot")
-        )));
+        assert!(app_menu.contains(&Entry::Standard(Standard::About, Some("About Meldfelt"))));
+        assert!(app_menu.contains(&Entry::Standard(Standard::Quit, Some("Quit Meldfelt"))));
         let edit = &layout(Platform::Mac)[2];
         assert!(
             edit.entries

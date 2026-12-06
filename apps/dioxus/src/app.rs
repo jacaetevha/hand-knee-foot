@@ -43,7 +43,7 @@ pub fn Shell() -> Element {
             span { class: "suit-black", "♣" }
             span { class: "suit-red", "♦" }
         }
-        "Hand, Knee & Foot"
+        "Meldfelt"
     };
     // Theme CSS goes in as the text of a <style> element (never parsed as
     // HTML), so `</style` in a theme couldn't escape it even if it got past

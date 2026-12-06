@@ -1,8 +1,8 @@
 # Manual smoke test
 
 Run on macOS, Linux and Windows before a release, with a throwaway data folder:
-`HKF_DATA_DIR=<empty folder> cargo run -p meldfelt` (on Windows PowerShell:
-`$env:HKF_DATA_DIR="C:\temp\hkf"; cargo run -p meldfelt`).
+`MELDFELT_DATA_DIR=<empty folder> cargo run -p meldfelt` (on Windows PowerShell:
+`$env:MELDFELT_DATA_DIR="C:\temp\meldfelt"; cargo run -p meldfelt`).
 
 0. `cargo run -p meldfelt --example live_check` prints `LIVE_CHECK ok`. If it prints
    `LIVE_CHECK FAILED timeout` or the app window is blank, open the webview's devtools
@@ -82,7 +82,7 @@ Run on macOS, Linux and Windows before a release, with a throwaway data folder:
     in a score field (⌘C/⌘V on macOS, Ctrl+C/Ctrl+V elsewhere). About shows the name and
     version. Linux: Ctrl+Q quits. Windows: File › Exit quits.
 21. **Export and import:** on a game's scoreboard, ⌘E saves "Team vs Team – date.hkf". On
-    another machine (or with another `HKF_DATA_DIR`), File › Import Game… opens it: the
+    another machine (or with another `MELDFELT_DATA_DIR`), File › Import Game… opens it: the
     scoreboard appears, with a toast naming any players added. Import it again: "Already up
     to date". Score a round there, export, and import back on the first machine: the prompt
     compares both copies; "Keep both" is highlighted and Enter chooses it, adding a second

@@ -27,8 +27,8 @@ Options:
 
 - `--reset-theme` goes back to Midnight felt if a custom theme made the app unreadable:
   `cargo run -p meldfelt -- --reset-theme`
-- `HKF_DATA_DIR=<folder>` keeps games in that folder instead of the normal data folder,
-  for trying things out: `HKF_DATA_DIR=/tmp/hkf-try cargo run -p meldfelt`
+- `MELDFELT_DATA_DIR=<folder>` keeps games in that folder instead of the normal data folder,
+  for trying things out: `MELDFELT_DATA_DIR=/tmp/meldfelt-try cargo run -p meldfelt`
 - `meldfelt <file>.hkf` imports a game file when the app starts (the extension can be
   any case).
 
@@ -83,7 +83,7 @@ To look at every screen without clicking through the app, write them as HTML fil
 open them in a browser:
 
 ```sh
-HKF_SNAPSHOT_DIR=/tmp/hkf-snapshots cargo test -p meldfelt write_snapshots -- --ignored
+MELDFELT_SNAPSHOT_DIR=/tmp/meldfelt-snapshots cargo test -p meldfelt write_snapshots -- --ignored
 ```
 
 Before a release, run through [the smoke test](docs/smoke-test.md) on each platform.
