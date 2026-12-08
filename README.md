@@ -5,6 +5,8 @@ Meldfelt — Score every book. Keep the felt honest & easy.
 A desktop scorer for the card games **Hand & Foot** and **Hand, Knee & Foot**,
 for macOS, Linux and Windows.
 
+![Meldfelt's home screen: a game to resume and a new game](screenshots/home.jpg)
+
 - `crates/meldfelt-core`: all rules, scoring, validation and saving (no UI).
 - `crates/meldfelt-app`: shared app logic: sessions, history and stats rows, theme loading.
 - `apps/dioxus`: the Dioxus desktop app.
@@ -12,6 +14,35 @@ for macOS, Linux and Windows.
   fonts, used by the app.
 
 The Tauri version of the app lives on the `tauri` branch, which is no longer updated.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/score-round.jpg" alt="Scoring a round: books, red 3s and cards left, per team"><br><b>Score a round</b>: books, red 3s, black 3s and cards left, per team</td>
+    <td width="50%"><img src="screenshots/scoreboard.jpg" alt="The scoreboard: standings and every round's scores"><br><b>Scoreboard</b>: standings and every round, click one to fix it</td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/summary.jpg" alt="The round summary after saving a round"><br><b>Round summary</b>: who scored what, and the running totals</td>
+    <td><img src="screenshots/players.jpg" alt="Players and stats per game type"><br><b>Players &amp; Stats</b>: player and team stats per game type</td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/new-game.jpg" alt="Starting a new game: rules and teams"><br><b>New game</b>: pick the rules and seat the teams</td>
+    <td><img src="screenshots/history.jpg" alt="History of finished and unfinished games"><br><b>History</b>: every game, finished or not</td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/rules.jpg" alt="The rule sets"><br><b>Rules</b>: the built-in rule sets and your own</td>
+    <td><img src="screenshots/rule-editor.jpg" alt="Editing a rule set"><br><b>Rule editor</b>: rounds, books, bonuses and card values</td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/themes.jpg" alt="Themes with live previews"><br><b>Themes</b>: built-in themes and your own, previewed live</td>
+    <td><img src="screenshots/settings.jpg" alt="Settings"><br><b>Settings</b>: theme, data folder and version</td>
+  </tr>
+</table>
+
+The screenshots come from `scripts/screenshots.sh`, which renders every screen with sample
+games and photographs it with headless Firefox (it needs Firefox and ImageMagick). Rerun it
+after changing a screen.
 
 ## Run it
 
