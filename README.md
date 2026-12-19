@@ -88,6 +88,25 @@ The build isn't notarized, so the first time you open it, right-click the app an
 Open. To sign and notarize for other people, set `SIGN_IDENTITY` (a "Developer ID
 Application" certificate) and `NOTARY_PROFILE` (from `xcrun notarytool store-credentials`).
 
+## Package for Linux
+
+Builds `target/linux/meldfelt_<version>_<arch>.deb` for Debian-based systems (Ubuntu,
+Pop!_OS, Debian), for the machine's own architecture. It installs the app, an app-menu
+entry with the icon, and the `.meldfelt` file type, so double-clicking a game file opens
+it in Meldfelt.
+
+You need `dpkg-dev` (`sudo apt install dpkg-dev`) as well as the webview libraries above.
+Then:
+
+```sh
+scripts/package-linux.sh
+sudo apt install ./target/linux/meldfelt_*.deb
+```
+
+The package's dependencies are read from the built binary, so build it on the oldest
+release you want it to install on. The Maintainer field is your git name and email; set
+`MAINTAINER="Name <email>"` to use something else.
+
 ## Sending a game to someone
 
 File › Export Game… (⌘E, or Ctrl+E on Windows and Linux) saves the game on screen as a
