@@ -82,15 +82,12 @@ fn black_three_issues(rules: &RuleSet, entry: &RoundEntry) -> Vec<ValidationIssu
 }
 
 /// Books that use more cards of a rank, more 2s or more Jokers than `decks`
-/// hold, counted across every team's books. A book is `book_size` cards:
-/// its 2s and Jokers, and naturals for the rest. Each book involved gets the
+/// hold, counted across every team's books. A book is `book_size` cards plus
+/// any added ones: its 2s and Jokers, and naturals for the rest. Each book
+/// involved gets the
 /// issue, so every team sees it.
 fn card_supply_issues(rules: &RuleSet, entries: &[RoundEntry], decks: u32) -> Vec<ValidationIssue> {
-    let size = u32::from(rules.book_size);
-    let naturals = |book: &BookEntry| match book.face {
-        BookFace::Rank(_) => size.saturating_sub(book.wilds()),
-        BookFace::Wild => 0,
-    };
+    let naturals = |book: &BookEntry| book.naturals(rules.book_size);
     let mut by_rank: BTreeMap<Rank, u32> = BTreeMap::new();
     let (mut twos, mut jokers) = (0u32, 0u32);
     for book in entries.iter().flat_map(|e| &e.books) {
@@ -474,6 +471,28 @@ mod tests {
                 "too many 2s: this round's books need 9, but 2 decks have only 8",
                 "too many Jokers: this round's books need 5, but 2 decks have only 4",
             ]
+        );
+    }
+
+    #[test]
+    fn cards_added_to_full_books_count_toward_the_deck_supply() {
+        let (a, b) = teams();
+        let rules = hand_and_foot();
+        // 2 decks: 8 Kings. A clean King book plus one added King is 8.
+        let entries = |added| {
+            [
+                RoundEntry {
+                    books: vec![BookEntry::clean(Rank::King).with_added(added)],
+                    ..RoundEntry::empty(a)
+                },
+                RoundEntry::empty(b),
+            ]
+        };
+        assert!(validate_round(&rules, &[a, b], &entries(1), 2).is_empty());
+        let issues = validate_round(&rules, &[a, b], &entries(2), 2);
+        assert_eq!(
+            issues[0].message,
+            "too many Kings: this round's books need 9, but 2 decks have only 8"
         );
     }
 

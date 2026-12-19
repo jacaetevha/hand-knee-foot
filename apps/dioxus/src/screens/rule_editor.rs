@@ -294,6 +294,14 @@ pub fn RuleEditor(id: PresetId) -> Element {
                     }
                 }
                 Problems { messages: messages(&errors, RulesField::MaxWildsInDirty) }
+                label { class: "check",
+                    input {
+                        r#type: "checkbox",
+                        checked: rules.add_to_full_books,
+                        onchange: move |e| draft.write().add_to_full_books = e.checked(),
+                    }
+                    "Cards can be added to a full book"
+                }
             }
 
             section { class: "card",
@@ -552,6 +560,7 @@ mod tests {
             "Round 5",
             ">Knee<",
             "Cards in a book",
+            "Cards can be added to a full book",
             r#"value="Wild""#,
             "Wild cards allowed",
             ">7s<",

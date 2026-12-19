@@ -110,6 +110,10 @@ impl BlackThreeMeld {
     }
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuleSet {
     pub id: PresetId,
@@ -122,6 +126,11 @@ pub struct RuleSet {
     pub red_three: RedThree,
     pub book_size: u8,
     pub max_wilds_in_dirty: u8,
+    /// May cards be added to a book once it is full? Absent in files saved
+    /// before it existed (off, so their scores don't change), and left out
+    /// again when off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub add_to_full_books: bool,
     pub book_types: Vec<BookType>,
     pub special_ranks: Vec<SpecialRank>,
     /// "Making book": books needed before a team may go out. Empty = none.
@@ -515,5 +524,18 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(text).unwrap();
         let rules: RuleSet = serde_json::from_value(file["data"].clone()).unwrap();
         assert!(rules.black_three_meld.is_off());
+        assert!(!rules.add_to_full_books);
+    }
+
+    #[test]
+    fn add_to_full_books_is_saved_only_when_on() {
+        let mut rules = hand_knee_and_foot();
+        let json = serde_json::to_value(&rules).unwrap();
+        assert!(json.get("add_to_full_books").is_none(), "{json}");
+        rules.add_to_full_books = true;
+        let json = serde_json::to_value(&rules).unwrap();
+        assert_eq!(json["add_to_full_books"], true);
+        let back: RuleSet = serde_json::from_value(json).unwrap();
+        assert_eq!(back, rules);
     }
 }

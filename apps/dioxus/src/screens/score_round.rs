@@ -216,7 +216,6 @@ fn TeamColumn(
     let team = entry.team;
     let mut draft = draft;
     let has_wild_books = rules.book_type_of_kind(BookKind::Wild).is_some();
-    let book_size = u32::from(rules.book_size);
     let piles: Vec<String> = rules
         .piles
         .iter()
@@ -275,7 +274,8 @@ fn TeamColumn(
                             book,
                             line,
                             problem: book_issue(&issues, book_index).map(str::to_string),
-                            book_size,
+                            book_size: rules.book_size,
+                            can_add: rules.add_to_full_books,
                             on_change: move |next: BookEntry| edit(Box::new(move |e| e.books[book_index] = next)),
                             on_remove: move |_| draft.write().remove_book(team, book_index),
                         }
@@ -398,7 +398,9 @@ fn BookRow(
     book: BookEntry,
     line: BookLine,
     problem: Option<String>,
-    book_size: u32,
+    book_size: u8,
+    /// The rules allow adding cards to a full book.
+    can_add: bool,
     on_change: EventHandler<BookEntry>,
     on_remove: EventHandler<()>,
 ) -> Element {
@@ -419,14 +421,27 @@ fn BookRow(
             "—".to_string(),
         ),
     };
-    // Outline the control to fix: the face, or the 2s / Jokers steppers.
-    let (face_class, wilds_class) = match &line {
-        BookLine::Invalid { error } if error.field() == BookField::Face => {
-            ("face needs-fix", "wilds")
-        }
-        BookLine::Invalid { .. } => ("face", "wilds needs-fix"),
-        BookLine::Valid(_) => ("face", "wilds"),
+    // Outline the control to fix: the face, the 2s / Jokers steppers, or
+    // the added cards.
+    let field = match &line {
+        BookLine::Invalid { error } => Some(error.field()),
+        BookLine::Valid(_) => None,
     };
+    let class_for = |base: &'static str, of: BookField| {
+        if field == Some(of) {
+            format!("{base} needs-fix")
+        } else {
+            base.to_string()
+        }
+    };
+    let face_class = class_for("face", BookField::Face);
+    let wilds_class = class_for("wilds", BookField::Wilds);
+    let added_class = class_for("wilds", BookField::Added);
+    // Every card in the book, added ones included: the most 2s or Jokers.
+    let cards = book.cards(book_size);
+    // Shown when already set too, so added cards these rules don't allow
+    // (e.g. after the rules changed) can be seen and cleared.
+    let show_added = can_add || book.added > 0;
     let message = problem.or(match line {
         BookLine::Invalid { error } => Some(error.to_string()),
         BookLine::Valid(_) => None,
@@ -445,12 +460,11 @@ fn BookRow(
                     div { class: "{wilds_class}",
                         span { "Jokers " Stepper {
                             value: u32::from(book.jokers),
-                            max: book_size,
+                            max: cards,
                             label: "jokers in this wild book",
-                            on_change: move |n: u32| {
-                                let jokers = u8::try_from(n.min(book_size)).unwrap_or(u8::MAX);
-                                let twos = u8::try_from(book_size.saturating_sub(n)).unwrap_or(0);
-                                on_change.call(BookEntry::wild(twos, jokers))
+                            on_change: {
+                                let book = book.clone();
+                                move |n: u32| on_change.call(wild_book(&book, cards, n))
                             },
                         } }
                         span { class: "faint", "2s: {book.twos}" }
@@ -459,7 +473,7 @@ fn BookRow(
                     div { class: "{wilds_class}",
                         span { "2s " Stepper {
                             value: u32::from(book.twos),
-                            max: book_size,
+                            max: cards,
                             label: "2s in this book",
                             on_change: {
                                 let book = book.clone();
@@ -468,13 +482,28 @@ fn BookRow(
                         } }
                         span { "Jokers " Stepper {
                             value: u32::from(book.jokers),
-                            max: book_size,
+                            max: cards,
                             label: "jokers in this book",
                             on_change: {
                                 let book = book.clone();
                                 move |n: u32| on_change.call(BookEntry { jokers: u8::try_from(n).unwrap_or(u8::MAX), ..book.clone() })
                             },
                         } }
+                    }
+                }
+                if show_added {
+                    div { class: "{added_class}",
+                        span { title: "Cards added after the book was full, wild cards included",
+                            "Added " Stepper {
+                                value: u32::from(book.added),
+                                max: u32::from(u8::MAX - book_size),
+                                label: "cards added to this full book",
+                                on_change: {
+                                    let book = book.clone();
+                                    move |n: u32| on_change.call(with_added(&book, book_size, n))
+                                },
+                            }
+                        }
                     }
                 }
                 if let Some(message) = message {
@@ -486,6 +515,30 @@ fn BookRow(
                 button { class: "ghost", "aria-label": "Remove this book", onclick: move |_| on_remove.call(()), "✕" }
             }
         }
+    }
+}
+
+/// A wild-card book of `cards` cards with `jokers` Jokers; the rest are 2s.
+fn wild_book(book: &BookEntry, cards: u32, jokers: u32) -> BookEntry {
+    let jokers = jokers.min(cards);
+    BookEntry {
+        jokers: u8::try_from(jokers).unwrap_or(u8::MAX),
+        twos: u8::try_from(cards - jokers).unwrap_or(u8::MAX),
+        ..book.clone()
+    }
+}
+
+/// `book` with `added` cards beyond a full book. A wild-card book stays all
+/// wild cards: its Jokers are kept (as many as fit) and the rest are 2s.
+fn with_added(book: &BookEntry, book_size: u8, added: u32) -> BookEntry {
+    let added = u8::try_from(added).unwrap_or(u8::MAX);
+    let next = book.clone().with_added(added);
+    match next.face {
+        BookFace::Wild => {
+            let cards = next.cards(book_size);
+            wild_book(&next, cards, u32::from(next.jokers))
+        }
+        BookFace::Rank(_) => next,
     }
 }
 
@@ -530,6 +583,43 @@ mod tests {
     }
 
     #[test]
+    fn books_can_take_added_cards_only_when_the_rules_allow() {
+        use meldfelt_core::book::BookEntry;
+        use meldfelt_core::cards::Rank;
+        use meldfelt_core::game::RoundRecord;
+        use meldfelt_core::scoring::RoundEntry;
+
+        let html_with_a_book = |rules| {
+            let (_dir, store) = temp_store();
+            let mut game = saved_game(&store, rules);
+            let mut entries: Vec<RoundEntry> =
+                game.team_ids().into_iter().map(RoundEntry::empty).collect();
+            entries[0].books = vec![BookEntry::clean(Rank::Eight)];
+            game.rounds.push(RoundRecord { entries });
+            store.save_game_overwrite(&game).unwrap();
+            render_route(&store, &format!("/game/{}/round/0", game.id))
+        };
+        let hf = html_with_a_book(hand_and_foot());
+        assert!(hf.contains("cards added to this full book"), "{hf}");
+        let hkf = html_with_a_book(hand_knee_and_foot());
+        assert!(!hkf.contains("cards added to this full book"), "{hkf}");
+    }
+
+    #[test]
+    fn adding_to_a_wild_book_keeps_it_all_wild_cards() {
+        use meldfelt_core::book::BookEntry;
+        use meldfelt_core::cards::Rank;
+
+        let book = super::with_added(&BookEntry::wild(4, 3), 7, 2);
+        assert_eq!(book, BookEntry::wild(6, 3).with_added(2));
+        // Fewer cards: Jokers that no longer fit are dropped.
+        let book = super::with_added(&BookEntry::wild(0, 7).with_added(2), 7, 0);
+        assert_eq!(book, BookEntry::wild(0, 7));
+        let book = super::with_added(&BookEntry::dirty(Rank::King, 1, 0), 7, 1);
+        assert_eq!(book, BookEntry::dirty(Rank::King, 1, 0).with_added(1));
+    }
+
+    #[test]
     fn score_round_for_a_round_that_isnt_next_says_so() {
         let (_dir, store) = temp_store();
         let game = saved_game(&store, hand_and_foot());
@@ -554,6 +644,7 @@ mod tests {
                     line: BookLine::Invalid { error },
                     problem: None,
                     book_size: 7,
+                    can_add: false,
                     on_change: |_| {},
                     on_remove: |_| {},
                 }

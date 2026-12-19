@@ -34,11 +34,19 @@ fn mutated_rules() -> impl Strategy<Value = RuleSet> {
         prop_oneof![Just(0), points()],
         prop_oneof![Just(0), points()],
     );
-    (preset(), sizes, values, books, meld)
+    (preset(), sizes, values, books, meld, any::<bool>())
         .prop_map(
-            |(mut rules, (book_size, max_wilds), v, (book_points, allow_wilds), (three, four))| {
+            |(
+                mut rules,
+                (book_size, max_wilds),
+                v,
+                (book_points, allow_wilds),
+                (three, four),
+                add_to_full_books,
+            )| {
                 rules.book_size = book_size;
                 rules.max_wilds_in_dirty = max_wilds;
+                rules.add_to_full_books = add_to_full_books;
                 rules.card_values = CardValues {
                     joker: v.0,
                     two: v.1,
@@ -75,10 +83,12 @@ fn book() -> impl Strategy<Value = BookEntry> {
         prop::sample::select(Rank::ALL.to_vec()).prop_map(BookFace::Rank),
         Just(BookFace::Wild),
     ];
-    (face, wild_count(), wild_count()).prop_map(|(face, twos, jokers)| BookEntry {
+    let added = prop_oneof![4 => Just(0u8), 1 => 0u8..=3, 1 => any::<u8>()];
+    (face, wild_count(), wild_count(), added).prop_map(|(face, twos, jokers, added)| BookEntry {
         face,
         twos,
         jokers,
+        added,
     })
 }
 

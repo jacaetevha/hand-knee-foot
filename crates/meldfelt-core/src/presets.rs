@@ -63,6 +63,7 @@ pub fn hand_and_foot() -> RuleSet {
         },
         book_size: 7,
         max_wilds_in_dirty: 3,
+        add_to_full_books: true,
         book_types: vec![
             book("clean", "Clean", "red", 500, BookKind::Clean),
             book("dirty", "Dirty", "black", 300, BookKind::Dirty),
@@ -93,6 +94,7 @@ pub fn hand_knee_and_foot() -> RuleSet {
         },
         book_size: 7,
         max_wilds_in_dirty: 3,
+        add_to_full_books: false,
         book_types: vec![
             book("clean", "Clean", "red", 500, BookKind::Clean),
             book("dirty", "Dirty", "black", 300, BookKind::Dirty),
@@ -146,6 +148,7 @@ mod tests {
             .collect();
         assert_eq!(required, [("clean", 1), ("dirty", 1)]);
         assert_eq!(hf.black_three_meld, MELD);
+        assert!(hf.add_to_full_books);
         assert_eq!(
             hf.notes,
             "Making book: one clean and one dirty book are required before going out. Dirty \
@@ -158,6 +161,7 @@ mod tests {
     fn hand_knee_and_foot_gains_the_black_three_meld() {
         let hkf = hand_knee_and_foot();
         assert_eq!(hkf.black_three_meld, MELD);
+        assert!(!hkf.add_to_full_books);
         assert_eq!(hkf.going_down_first_bonus, 100);
         assert!(
             hkf.notes.ends_with(
